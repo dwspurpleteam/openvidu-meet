@@ -267,34 +267,6 @@ jobs:
         run: |
           echo '${{ secrets.GCP_CREDENTIALS_JSON }}' > /tmp/credentials.json
           chmod 600 /tmp/credentials.json
-      - name: Remove existing rooms or recordings in buckets
-        if: env.RUN_PROVIDER == 'true' && (matrix.storage-provider == 'abs' || matrix.storage-provider == 'gcs')
-        run: |
-          if [[ "${{ matrix.storage-provider }}" == "abs" ]]; then
-            echo "Installing Azure CLI..."
-            curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
-
-            echo "Logging into Azure..."
-            az storage blob delete-batch \
-              --account-name "${{ vars.MEET_AZURE_ACCOUNT_NAME }}" \
-              --account-key "${{ secrets.MEET_AZURE_ACCOUNT_KEY }}" \
-              --source openvidu-appdata-recordings \
-              --pattern "openvidu-meet/*" \
-              --delete-snapshots include || echo "No files found to delete or container doesn't exist"
-            echo "Existing blobs deleted from Azure Blob Storage container."
-
-          elif [[ "${{ matrix.storage-provider }}" == "gcs" ]]; then
-            echo "Installing Google Cloud CLI..."
-            curl https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-linux-x86_64.tar.gz | tar -xz
-            ./google-cloud-sdk/install.sh --quiet
-            export PATH=$PATH:$(pwd)/google-cloud-sdk/bin
-
-            echo "Authenticating with Google Cloud..."
-            gcloud auth activate-service-account --key-file=/tmp/credentials.json
-
-            echo "Removing openvidu-meet folder from GCS bucket..."
-            gsutil -m rm -r gs://openvidu-appdata/openvidu-meet/ || echo "No files found to delete or bucket doesn't exist"
-          fi
       - name: Setup OpenVidu Local Deployment
         if: env.RUN_PROVIDER == 'true'
         uses: OpenVidu/actions/start-openvidu-local-deployment@ccd21721ffb48bdeb889526d3a0b496c451ffd48 # v1.0.24
@@ -335,6 +307,9 @@ jobs:
         uses: OpenVidu/actions/start-openvidu-meet@ccd21721ffb48bdeb889526d3a0b496c451ffd48 # v1.0.24
         env:
           MEET_BLOB_STORAGE_MODE: ${{ matrix.storage-provider }}
+          # Isolate object paths for concurrent workflow runs.
+          MEET_S3_SUBBUCKET: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
+          MEET_AZURE_SUBCONTAINER_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
           # ABS variables
           MEET_AZURE_ACCOUNT_NAME: ${{ matrix.storage-provider == 'abs' && vars.MEET_AZURE_ACCOUNT_NAME || '' }}
           MEET_AZURE_ACCOUNT_KEY: ${{ matrix.storage-provider == 'abs' && secrets.MEET_AZURE_ACCOUNT_KEY || '' }}
@@ -349,6 +324,9 @@ jobs:
         env:
           JEST_JUNIT_OUTPUT_DIR: './meet-ce/backend/reports/'
           MEET_BLOB_STORAGE_MODE: ${{ matrix.storage-provider }}
+          # Isolate object paths for concurrent workflow runs.
+          MEET_S3_SUBBUCKET: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
+          MEET_AZURE_SUBCONTAINER_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
           # ABS variables
           MEET_AZURE_ACCOUNT_NAME: ${{ matrix.storage-provider == 'abs' && vars.MEET_AZURE_ACCOUNT_NAME || '' }}
           MEET_AZURE_ACCOUNT_KEY: ${{ matrix.storage-provider == 'abs' && secrets.MEET_AZURE_ACCOUNT_KEY || '' }}
