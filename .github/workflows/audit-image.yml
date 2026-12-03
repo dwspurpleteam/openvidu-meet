@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 2d607aacdcf85067a871a3711972e1d8b1b999cb
+          ref: 0297791284aafcfdb591b3bee57b9a3471c207a8
 
       - uses: docker/login-action@v3
         with:
