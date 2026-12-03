@@ -21,11 +21,19 @@ describe('LiveKit participant lookup', () => {
 		await expect(service.participantExists('room', 'absent')).resolves.toBe(false);
 	});
 
+	it('checks whether a room has participants', async () => {
+		const { service, listParticipants } = buildService();
+		listParticipants.mockResolvedValueOnce([]).mockResolvedValueOnce([{ identity: 'present' } as ParticipantInfo]);
+		await expect(service.roomHasParticipants('room')).resolves.toBe(false);
+		await expect(service.roomHasParticipants('room')).resolves.toBe(true);
+	});
+
 	it.each([{ status: 404 }, { code: 'not_found' }])('recognizes a missing participant or room: %p', async (error) => {
 		const { service, listParticipants, getParticipant } = buildService();
 		listParticipants.mockRejectedValue(error);
 		getParticipant.mockRejectedValue(error);
 		await expect(service.participantExists('room', 'participant')).resolves.toBe(false);
+		await expect(service.roomHasParticipants('room')).resolves.toBe(false);
 		await expect(service.getParticipant('room', 'participant')).rejects.toMatchObject({ statusCode: 404 });
 	});
 
@@ -36,6 +44,7 @@ describe('LiveKit participant lookup', () => {
 			listParticipants.mockRejectedValue(error);
 			getParticipant.mockRejectedValue(error);
 			await expect(service.participantExists('room', 'participant')).rejects.toMatchObject({ statusCode: 503 });
+			await expect(service.roomHasParticipants('room')).rejects.toMatchObject({ statusCode: 503 });
 			await expect(service.getParticipant('room', 'participant')).rejects.toMatchObject({ statusCode: 503 });
 		}
 	);
