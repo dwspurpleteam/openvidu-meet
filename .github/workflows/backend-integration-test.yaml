@@ -46,7 +46,7 @@ permissions:
 jobs:
   test-api:
     name: ${{ matrix.test-name }}
-    runs-on: ${{ vars.LABEL_WORKER_SELFHOSTED }}
+    runs-on: ${{ vars.LABEL_WORKER_SELFHOSTED || 'ubuntu-latest' }}
     permissions:
       contents: read
       checks: write # required by mikepenz/action-junit-report to publish the test report
