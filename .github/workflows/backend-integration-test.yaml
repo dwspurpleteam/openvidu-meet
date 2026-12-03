@@ -46,7 +46,7 @@ permissions:
 jobs:
   test-api:
     name: ${{ matrix.test-name }}
-    runs-on: ${{ vars.LABEL_WORKER_SELFHOSTED }}
+    runs-on: ${{ vars.LABEL_WORKER_SELFHOSTED || 'ubuntu-latest' }}
     permissions:
       contents: read
       checks: write # required by mikepenz/action-junit-report to publish the test report
@@ -197,7 +197,7 @@ jobs:
 
   storage-diff:
     name: Detect storage changes
-    runs-on: ${{ vars.LABEL_WORKER_SELFHOSTED }}
+    runs-on: ${{ vars.LABEL_WORKER_SELFHOSTED || 'ubuntu-latest' }}
     if: ${{ github.event_name == 'pull_request' }}
     outputs:
       untouched: ${{ steps.diff.outputs.untouched }}
@@ -233,15 +233,19 @@ jobs:
       - start-aws-runner-gcs
       - storage-diff
     if: ${{ always() && (needs.start-aws-runner-s3.result == 'success' || needs.start-aws-runner-s3.result == 'skipped') && (needs.start-aws-runner-abs.result == 'success' || needs.start-aws-runner-abs.result == 'skipped') && (needs.start-aws-runner-gcs.result == 'success' || needs.start-aws-runner-gcs.result == 'skipped') }}
-    runs-on: ${{ (matrix.storage-provider == 's3' && needs.start-aws-runner-s3.outputs.label) || (matrix.storage-provider == 'abs' && needs.start-aws-runner-abs.outputs.label) || (matrix.storage-provider == 'gcs' && needs.start-aws-runner-gcs.outputs.label) || vars.LABEL_WORKER_SELFHOSTED }}
+    runs-on: ${{ (matrix.storage-provider == 's3' && needs.start-aws-runner-s3.outputs.label) || (matrix.storage-provider == 'abs' && needs.start-aws-runner-abs.outputs.label) || (matrix.storage-provider == 'gcs' && needs.start-aws-runner-gcs.outputs.label) || vars.LABEL_WORKER_SELFHOSTED || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         storage-provider: [s3, abs, gcs]
     timeout-minutes: 30
     env:
-      RUN_PROVIDER: ${{ matrix.storage-provider == 's3' || needs.storage-diff.outputs.untouched != 'true' }}
+      RUN_PROVIDER: ${{ matrix.storage-provider == 's3' || (needs.storage-diff.outputs.untouched != 'true' && ((matrix.storage-provider == 'abs' && vars.MEET_AZURE_ACCOUNT_NAME != '' && secrets.MEET_AZURE_ACCOUNT_KEY != '') || (matrix.storage-provider == 'gcs' && secrets.GCP_CREDENTIALS_JSON != ''))) }}
     steps:
+      - name: Report unavailable cloud provider
+        if: env.RUN_PROVIDER != 'true' && needs.storage-diff.outputs.untouched != 'true'
+        run: echo '::notice::cloud storage credentials are not configured'
+
       - name: Setup Node.js
         if: env.RUN_PROVIDER == 'true'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
