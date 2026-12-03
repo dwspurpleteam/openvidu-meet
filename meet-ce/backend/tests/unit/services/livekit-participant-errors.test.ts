@@ -6,10 +6,10 @@ import { LiveKitService } from '../../../src/services/livekit.service.js';
 const buildService = () => {
 	const listParticipants = jest.fn<() => Promise<ParticipantInfo[]>>();
 	const getParticipant = jest.fn<() => Promise<ParticipantInfo>>();
-	const service = Object.assign(Object.create(LiveKitService.prototype) as LiveKitService, {
+	const service = Object.assign(Object.create(LiveKitService.prototype) as object, {
 		lk: { room: { listParticipants, getParticipant } },
 		logger: { warn: jest.fn(), debug: jest.fn() }
-	});
+	}) as unknown as LiveKitService;
 	return { service, listParticipants, getParticipant };
 };
 
