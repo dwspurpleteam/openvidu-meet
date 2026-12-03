@@ -11,9 +11,6 @@ export const enum RedisKeyName {
 	USER_ACTIVE_MEETING = `${REDIS_KEY_PREFIX}active_meeting_by_user:`,
 	// Stores active meeting presence indexed by room and user.
 	ROOM_ACTIVE_MEETING = `${REDIS_KEY_PREFIX}active_meeting_by_room:`,
-	USER_ACTIVE_SESSION = `${REDIS_KEY_PREFIX}active_session_by_user:`,
-	ROOM_ACTIVE_SESSION = `${REDIS_KEY_PREFIX}active_session_by_room:`,
-	LEFT_SESSION = `${REDIS_KEY_PREFIX}left_session:`,
 	// Tracks the set of participants that have an assistant capability active in a room.
 	AI_ASSISTANT_PARTICIPANTS = `${REDIS_KEY_PREFIX}ai_assistant:participants:`,
 	// Marks that a room's recording was deliberately stopped during the current meeting, so the
