@@ -1,0 +1,31 @@
+name: audit-security-lock
+
+on:
+  push:
+    branches: [audit/generate-security-lock]
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+
+      - run: pnpm --filter @openvidu-meet/backend update --lockfile-only --ignore-scripts body-parser@2.4.0 zod@4.6.7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: security-lock
+          path: |
+            pnpm-lock.yaml
+            meet-ce/backend/package.json
