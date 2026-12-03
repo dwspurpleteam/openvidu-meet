@@ -307,7 +307,6 @@ jobs:
         uses: OpenVidu/actions/start-openvidu-meet@ccd21721ffb48bdeb889526d3a0b496c451ffd48 # v1.0.24
         env:
           MEET_BLOB_STORAGE_MODE: ${{ matrix.storage-provider }}
-          # Isolate object paths for concurrent workflow runs.
           MEET_S3_SUBBUCKET: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
           MEET_AZURE_SUBCONTAINER_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
           # ABS variables
@@ -324,7 +323,6 @@ jobs:
         env:
           JEST_JUNIT_OUTPUT_DIR: './meet-ce/backend/reports/'
           MEET_BLOB_STORAGE_MODE: ${{ matrix.storage-provider }}
-          # Isolate object paths for concurrent workflow runs.
           MEET_S3_SUBBUCKET: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
           MEET_AZURE_SUBCONTAINER_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.storage-provider }}
           # ABS variables
