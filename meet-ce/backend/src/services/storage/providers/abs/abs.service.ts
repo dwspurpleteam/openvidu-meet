@@ -300,7 +300,11 @@ export class ABSService {
 	protected getFullKey(name: string): string {
 		const prefix = `${MEET_ENV.AZURE_SUBCONTAINER_NAME}`;
 
-		if (name === prefix || name.startsWith(`${prefix}/`)) {
+		if (name === prefix) {
+			return `${prefix}/`;
+		}
+
+		if (name.startsWith(`${prefix}/`)) {
 			return name;
 		}
 

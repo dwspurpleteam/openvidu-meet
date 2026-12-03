@@ -16,6 +16,8 @@ describe.each([
   };
 
   it('keeps keys within the configured prefix', () => {
+    expect(getFullKey('')).toBe(`${prefix}/`);
+    expect(getFullKey(prefix)).toBe(`${prefix}/`);
     expect(getFullKey('recordings/file')).toBe(`${prefix}/recordings/file`);
     expect(getFullKey(`${prefix}/recordings/file`)).toBe(`${prefix}/recordings/file`);
     expect(getFullKey(`${prefix}-other/file`)).toBe(`${prefix}/${prefix}-other/file`);
