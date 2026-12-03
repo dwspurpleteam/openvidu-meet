@@ -65,7 +65,7 @@
 		"@supercharge/promise-pool": "3.3.0",
 		"archiver": "8.0.0",
 		"bcrypt": "6.0.0",
-		"body-parser": "2.3.0",
+		"body-parser": "2.4.0",
 		"chalk": "6.0.0",
 		"compression": "1.8.2",
 		"cookie-parser": "1.4.7",
@@ -85,7 +85,7 @@
 		"uid": "2.0.2",
 		"winston": "3.19.0",
 		"yamljs": "0.3.0",
-		"zod": "4.6.5"
+		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
