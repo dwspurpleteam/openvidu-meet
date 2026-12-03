@@ -170,7 +170,7 @@ export class LivekitWebhookService {
 			const userId = this.getUserIdFromParticipant(participant);
 
 			if (userId) {
-				await this.meetingPresenceService.upsertUserInRoom(userId, room.name, participant.identity);
+				await this.meetingPresenceService.upsertUserInRoom(userId, room.name, participant.identity, participant.sid);
 			}
 
 			const recording = await this.findRecordingInProgress(room.name);
@@ -218,7 +218,7 @@ export class LivekitWebhookService {
 			const userId = this.getUserIdFromParticipant(participant);
 
 			if (userId) {
-				await this.meetingPresenceService.removeUserFromRoom(userId, room.name);
+				await this.meetingPresenceService.removeUserFromRoom(userId, room.name, participant.sid);
 			}
 
 			await Promise.all([

@@ -247,6 +247,18 @@ export class RedisService extends EventEmitter {
 		}
 	}
 
+	async updateMeetingPresence(keys: string[], value: string, ttlMs: number, joined: boolean): Promise<void> {
+		const script = joined
+			? `if redis.call('EXISTS', KEYS[3]) == 1 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
+return 1`
+			: `redis.call('SET', KEYS[3], '1', 'PX', ARGV[2])
+redis.call('DEL', KEYS[1], KEYS[2])
+return 1`;
+		await this.redisPublisher.eval(script, keys.length, ...keys, value, ttlMs.toString());
+	}
+
 	/**
 	 * Atomically sets a value only if the key doesn't exist (SET with NX option).
 	 *
