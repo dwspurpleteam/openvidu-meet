@@ -20,6 +20,7 @@ export const lkWebhookHandler = async (req: Request, res: Response) => {
 
 		const webhookLockKey = MeetLock.getWebhookLock(webhookEvent);
 		let belongsToOpenViduMeet: boolean;
+
 		try {
 			belongsToOpenViduMeet = await lkWebhookService.webhookEventBelongsToOpenViduMeet(webhookEvent);
 		} catch (error) {
