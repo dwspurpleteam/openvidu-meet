@@ -2,7 +2,7 @@ name: audit-image
 
 on:
   push:
-    branches: [audit/build-meet-security]
+    branches: [audit/build-meet-combined]
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 3c232a804bb8bee2e91c263f816c9e7be1b33f0e
+          ref: 2a9449d4e
 
       - uses: docker/login-action@v3
         with:
