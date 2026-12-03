@@ -299,7 +299,7 @@ export class S3Service {
 	protected getFullKey(name: string): string {
 		const prefix = `${MEET_ENV.S3_SUBBUCKET}`;
 
-		if (name.startsWith(prefix)) {
+		if (name === prefix || name.startsWith(`${prefix}/`)) {
 			return name;
 		}
 

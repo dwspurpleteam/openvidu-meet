@@ -369,7 +369,7 @@ export class GCSService {
 	protected getFullKey(name: string): string {
 		const prefix = `${MEET_ENV.S3_SUBBUCKET}`; // Use S3_SUBBUCKET for compatibility
 
-		if (name.startsWith(prefix)) {
+		if (name === prefix || name.startsWith(`${prefix}/`)) {
 			return name;
 		}
 
