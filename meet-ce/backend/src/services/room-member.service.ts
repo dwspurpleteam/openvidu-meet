@@ -359,7 +359,6 @@ export class RoomMemberService {
 							effectivePermissions,
 							permissionsUpdatedAt: Date.now()
 						});
-						await this.notifyParticipantPermissionsUpdate(roomId, member.memberId);
 
 						this.logger.debug(
 							`Updated effective permissions for member '${member.memberId}' in room '${roomId}'`
