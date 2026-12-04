@@ -115,14 +115,19 @@ export class LiveKitService {
 	 *
 	 * @param roomName - The name of the room to check
 	 * @returns A promise that resolves to true if the room has at least one participant,
-	 *          or false if the room has no participants or if an error occurs
+	 *          or false if the room has no participants
 	 */
 	async roomHasParticipants(roomName: string): Promise<boolean> {
 		try {
-			const participants = await this.listRoomParticipants(roomName);
+			const participants = await this.lk.room.listParticipants(roomName);
 			return participants.length > 0;
-		} catch {
-			return false;
+		} catch (error) {
+			if (this.isNotFoundError(error)) {
+				return false;
+			}
+
+			this.logger.warn(`Error checking participants in room '${roomName}'`, error);
+			throw errorLivekitNotAvailable();
 		}
 	}
 
@@ -202,14 +207,6 @@ export class LiveKitService {
 	}
 
 	/**
-	 * Extracts the underlying system error code (e.g. 'ECONNREFUSED') carried on a
-	 * LiveKit/fetch error's `cause`, when present.
-	 */
-	private getErrorCauseCode(error: unknown): string | undefined {
-		return (error as { cause?: { code?: string } } | null)?.cause?.code;
-	}
-
-	/**
 	 * Deletes multiple LiveKit rooms with bounded concurrency to avoid overwhelming the server.
 	 *
 	 * @param roomNames - Array of room names to delete
@@ -260,21 +257,21 @@ export class LiveKitService {
 
 	async participantExists(roomName: string, participantIdentity: string): Promise<boolean> {
 		try {
-			const participants: ParticipantInfo[] = await this.listRoomParticipants(roomName);
+			const participants: ParticipantInfo[] = await this.lk.room.listParticipants(roomName);
 			return participants.some((participant) => {
 				return participant.identity === participantIdentity;
 			});
 		} catch (error) {
+			if (this.isNotFoundError(error)) {
+				return false;
+			}
+
 			this.logger.warn(
 				`Error checking if participant '${participantIdentity}' exists in room '${roomName}'`,
 				error
 			);
 
-			if (this.getErrorCauseCode(error) === 'ECONNREFUSED') {
-				throw errorLivekitNotAvailable();
-			}
-
-			return false;
+			throw errorLivekitNotAvailable();
 		}
 	}
 
@@ -290,18 +287,13 @@ export class LiveKitService {
 		try {
 			return await this.lk.room.getParticipant(roomName, participantIdentity);
 		} catch (error) {
-			// Distinguish a real "participant not found" (404, expected) from LiveKit being
-			// unreachable (503): otherwise a LiveKit outage would masquerade as a 404 and, since
-			// handleError logs 4xx at debug, disappear from the logs at the default level.
-			const errorCode = this.getErrorCauseCode(error);
-
-			if (errorCode === 'ECONNREFUSED') {
-				this.logger.warn(`Error retrieving participant '${participantIdentity}' in room '${roomName}'`, error);
-				throw errorLivekitNotAvailable();
+			if (this.isNotFoundError(error)) {
+				this.logger.debug(`Participant '${participantIdentity}' not found in room '${roomName}'`, error);
+				throw errorParticipantNotFound(participantIdentity, roomName);
 			}
 
-			this.logger.debug(`Participant '${participantIdentity}' not found in room '${roomName}'`, error);
-			throw errorParticipantNotFound(participantIdentity, roomName);
+			this.logger.warn(`Error retrieving participant '${participantIdentity}' in room '${roomName}'`, error);
+			throw errorLivekitNotAvailable();
 		}
 	}
 

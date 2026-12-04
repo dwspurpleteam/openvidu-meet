@@ -19,7 +19,14 @@ export const lkWebhookHandler = async (req: Request, res: Response) => {
 		);
 
 		const webhookLockKey = MeetLock.getWebhookLock(webhookEvent);
-		const belongsToOpenViduMeet = await lkWebhookService.webhookEventBelongsToOpenViduMeet(webhookEvent);
+		let belongsToOpenViduMeet: boolean;
+
+		try {
+			belongsToOpenViduMeet = await lkWebhookService.webhookEventBelongsToOpenViduMeet(webhookEvent);
+		} catch (error) {
+			logger.warn('Unable to determine webhook ownership', error);
+			return res.status(503).send();
+		}
 
 		if (!belongsToOpenViduMeet) {
 			logger.verbose(`Webhook skipped: ${webhookEvent.event}. Not related to OpenVidu Meet.`);

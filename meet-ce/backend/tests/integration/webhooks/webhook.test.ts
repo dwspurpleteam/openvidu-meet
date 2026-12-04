@@ -698,6 +698,21 @@ describe('Webhook Integration Tests', () => {
 			expectResponseSent(res);
 		});
 
+		it('requests a retry if ownership cannot be checked before processing', async () => {
+			const service = container.get(LivekitWebhookService);
+			const event = createWebhookEvent('ownership-error', 'meet-room', true);
+			jest.spyOn(getWebhookReceiver(service), 'receive').mockResolvedValue(event);
+			jest.spyOn(service, 'webhookEventBelongsToOpenViduMeet').mockRejectedValue(new Error('database unavailable'));
+			const handler = jest.spyOn(service, 'handleRoomStarted');
+			const res = createMockResponse();
+
+			await lkWebhookHandler(createMockRequest(event), res as unknown as Response);
+
+			expect(res.status).toHaveBeenCalledWith(503);
+			expect(res.send).toHaveBeenCalled();
+			expect(handler).not.toHaveBeenCalled();
+		});
+
 		it('responds 200 when webhook signature verification fails', async () => {
 			const service = container.get(LivekitWebhookService);
 
