@@ -40,8 +40,8 @@ key, minimum context and TTL bounded by 300s and the source token expiry.
 `QuizRosterVersion` uses existing MongoDB, `_id=Room.sid`, atomic increment with majority write concern.
 Reserve before reading LiveKit/current permissions; never assign a new version after a slow read completes.
 Versions order observation attempts, with gaps allowed, up to Number.MAX_SAFE_INTEGER. Consumers apply
-only a version greater than the last persisted version for that call. `capturedAt` is the assembly completion
-time, not a census instant or ordering key. Snapshot assembly is not a transaction with LiveKit.
+only a version greater than the last persisted version for that call. `capturedAt` is the collection start
+time (a conservative freshness bound), not a census instant or ordering key. Snapshot assembly is not a transaction with LiveKit.
 The counter survives process restart and Redis loss/restore; it has no TTL. MongoDB unavailability fails
 closed. Do not delete/roll back sequence records while consumers retain snapshots. Restoring old MongoDB
 backups requires stopping issuance and recovering high-water marks from consumers or ending affected calls.

@@ -155,6 +155,7 @@ export class QuizContextService {
 	async roster(roomId: string, callId: string) {
 		const version = await this.versions.reserve(callId);
 		await this.requireCall(roomId, callId);
+		const capturedAt = new Date().toISOString();
 		const participants = await this.livekit.listStandardParticipants(roomId);
 		const members = [];
 
@@ -171,7 +172,7 @@ export class QuizContextService {
 		return {
 			roomId,
 			callId,
-			capturedAt: new Date().toISOString(),
+			capturedAt,
 			version,
 			members: members.sort((a, b) => a.subjectId.localeCompare(b.subjectId))
 		};

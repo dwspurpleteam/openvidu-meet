@@ -270,7 +270,9 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		await read;
 		const newer = await service.roster(roomId, callId);
 		releaseFirst?.();
-		expect((await older).version).toBeLessThan(newer.version);
+		const olderSnapshot = await older;
+		expect(olderSnapshot.version).toBeLessThan(newer.version);
+		expect(Date.parse(olderSnapshot.capturedAt)).toBeLessThanOrEqual(Date.parse(newer.capturedAt));
 	});
 	it('lifecycle after deactivate and unknown room is authoritative; outage cannot be ENDED', async () => {
 		pluginState = 'STOPPED';
