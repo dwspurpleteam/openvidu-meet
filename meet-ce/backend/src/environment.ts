@@ -19,6 +19,7 @@ dotenv.config({ quiet: true, ...(envPath ? { path: envPath } : {}) });
 // Extract environment variables with defaults
 export const MEET_ENV = {
 	PLUGIN_MANAGER_URL: process.env.MEET_PLUGIN_MANAGER_URL?.trim() || '',
+	QUIZ_SERVICE_KEY_FILE: process.env.MEET_QUIZ_SERVICE_KEY_FILE?.trim() || '',
 
 	SERVER_PORT: process.env.SERVER_PORT || '6080',
 	SERVER_CORS_ORIGIN: process.env.SERVER_CORS_ORIGIN || '*',

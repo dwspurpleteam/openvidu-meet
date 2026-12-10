@@ -225,6 +225,19 @@ export class PluginActivationService {
 		return this.view(registration, callId, result.success ? 'STOPPED' : 'STOPPING', null);
 	}
 
+	// Service introspection must not depend on a browser request session.
+	async requireActiveQuiz(callId: string, activationId: string): Promise<void> {
+		if (!MEET_ENV.PLUGIN_MANAGER_URL) throw this.managerUnavailable();
+
+		const registration = (await this.read(this.storageKey(callId))).find(
+			(item): item is Registration => 'activationId' in item && item.activationId === activationId && item.pluginId === 'quiz'
+		);
+
+		if (!registration || (await this.status(callId, registration)).state !== 'ACTIVE') {
+			throw new OpenViduMeetError('Not Found', 'Quiz activation is not active in this call', 404);
+		}
+	}
+
 	private async requireModerator(roomId: string, callId: string): Promise<string> {
 		const identity = this.requireRoomMember(roomId);
 
