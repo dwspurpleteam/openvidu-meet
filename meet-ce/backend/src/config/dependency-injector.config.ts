@@ -55,6 +55,9 @@ import { RoomScheduledTasksService } from '../services/room-scheduled-tasks.serv
 import { RoomService } from '../services/room.service.js';
 import { WebhookDispatcherService } from '../services/webhook-dispatcher.service.js';
 import { WebhookRegistryService } from '../services/webhook-registry.service.js';
+import { QuizServiceAuthService } from '../services/quiz-service-auth.service.js';
+import { QuizRosterVersionService } from '../services/quiz-roster-version.service.js';
+import { QuizContextService } from '../services/quiz-context.service.js';
 
 /*
  * Dependency injection is fully explicit: every service declares its collaborators with
@@ -69,9 +72,6 @@ import { WebhookRegistryService } from '../services/webhook-registry.service.js'
  * lookup rather than a constructor dependency — see RecordingService#getRoomService.
  */
 
-import { QuizServiceAuthService } from '../services/quiz-service-auth.service.js';
-import { QuizRosterVersionService } from '../services/quiz-roster-version.service.js';
-import { QuizContextService } from '../services/quiz-context.service.js';
 
 export const container: Container = new Container();
 

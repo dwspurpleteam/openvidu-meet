@@ -25,7 +25,8 @@ export class QuizRosterVersionService {
 			throw error;
 		});
 
-		if (!result || !Number.isSafeInteger(result.version)) throw new Error('Roster version unavailable');
+		if (!result || !Number.isSafeInteger(result.version) || result.version < 1)
+			throw new Error('Roster version unavailable');
 
 		return result.version;
 	}

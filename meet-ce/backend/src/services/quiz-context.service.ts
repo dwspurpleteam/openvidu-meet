@@ -85,8 +85,11 @@ export class QuizContextService {
 			...(metadata.userId && { userId: metadata.userId })
 		};
 		const accessToken = randomBytes(32).toString('base64url');
+		const ttl = expiresAt - Date.now();
 
-		if (!(await this.redis.setIfNotExists(this.key(accessToken), JSON.stringify(grant), expiresAt - Date.now()))) {
+		if (ttl <= 0) throw invalidGrant();
+
+		if (!(await this.redis.setIfNotExists(this.key(accessToken), JSON.stringify(grant), ttl))) {
 			throw quizUnavailable();
 		}
 
