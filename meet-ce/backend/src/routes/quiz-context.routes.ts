@@ -77,7 +77,7 @@ quizLaunchRouter.post(
 export const quizServiceRouter = Router();
 quizServiceRouter.use(noStore, (req, res, next) => {
 	try {
-		container.get(QuizServiceAuthService).validate(req.headers['x-quiz-service-key']);
+		container.get(QuizServiceAuthService).validate(req.headers['x-quiz-service-key'], req.socket.remoteAddress);
 		next();
 	} catch (error) {
 		errorResponse(res, error);

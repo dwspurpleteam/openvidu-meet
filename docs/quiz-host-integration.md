@@ -89,3 +89,5 @@ responses are simulated. No production stubs are installed.
 
 Stop here for EXT-03. Next authorized session can implement EXT-01/02 and Quiz-side E2 adapters after
 separate instruction. Deployment security gate and real media-cluster acceptance remain outstanding.
+
+Private ingress enforcement: MEET_QUIZ_SERVICE_ALLOWED_SOURCES is now required alongside the scoped service key. It is an exact comma-separated literal IP allowlist of the trusted TLS ingress TCP peers. Quiz verify/roster/lifecycle inspect socket.remoteAddress, never X-Forwarded-For/Forwarded/Express proxy identity; missing/malformed configuration fails closed. Public room-member launch authentication remains unchanged. Deployer must still isolate ingress networks, deny these paths publicly, provision TLS/CA and prove Manager-exclusive control connectivity.

@@ -45,11 +45,13 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 	const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() } as unknown as LoggerService;
 	const env = {
 		key: MEET_ENV.QUIZ_SERVICE_KEY_FILE,
+		sources: MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES,
 		manager: MEET_ENV.PLUGIN_MANAGER_URL,
 		livekit: MEET_ENV.LIVEKIT_URL_PRIVATE
 	};
 	let redis: Redis, service: QuizContextService, livekit: LiveKitService, redisService: RedisService;
 	let app: ReturnType<typeof express>;
+	let bindings: Map<unknown, unknown>;
 	let pluginState = 'ACTIVE',
 		live = true,
 		livekitFailure = false,
@@ -149,6 +151,7 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		MEET_ENV.LIVEKIT_URL_PRIVATE = MEET_ENV.PLUGIN_MANAGER_URL = url;
 		writeFileSync(keyFile, credential);
 		MEET_ENV.QUIZ_SERVICE_KEY_FILE = keyFile;
+		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = ['127.0.0.1', '::1'];
 		livekit = new LiveKitService(logger);
 		redisService = Object.assign(Object.create(RedisService.prototype), {
 			redisPublisher: redis,
@@ -174,7 +177,7 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 			redisService,
 			new QuizRosterVersionService()
 		);
-		const bindings = new Map<unknown, unknown>([
+		bindings = new Map<unknown, unknown>([
 			[QuizContextService, service],
 			[QuizServiceAuthService, new QuizServiceAuthService()],
 			[RoomRepository, roomRepo],
@@ -195,6 +198,7 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		if (mongoose.connection.readyState) await mongoose.connection.dropDatabase();
 		await mongoose.disconnect();
 		MEET_ENV.QUIZ_SERVICE_KEY_FILE = env.key;
+		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = env.sources;
 		MEET_ENV.PLUGIN_MANAGER_URL = env.manager;
 		MEET_ENV.LIVEKIT_URL_PRIVATE = env.livekit;
 		rmSync(secretDirectory, { recursive: true });
@@ -294,5 +298,23 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 			).toBe(401);
 		}
 		expect(JSON.stringify((logger.error as jest.Mock).mock.calls)).not.toContain(credential);
+	});
+	it('rejects direct service-port callers even with the key and spoofed forwarding headers', async () => {
+		const previous = bindings.get(QuizServiceAuthService),
+			sources = MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES;
+		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = ['172.30.43.2'];
+		bindings.set(QuizServiceAuthService, new QuizServiceAuthService());
+		try {
+			const response = await request(app)
+				.get(`/quiz/calls/${callId}/lifecycle`)
+				.set('X-Quiz-Service-Key', credential)
+				.set('X-Forwarded-For', '172.30.43.2')
+				.set('Forwarded', 'for=172.30.43.2');
+			expect(response.status).toBe(403);
+			expect(JSON.stringify(response.body)).not.toContain(credential);
+		} finally {
+			bindings.set(QuizServiceAuthService, previous);
+			MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = sources;
+		}
 	});
 });

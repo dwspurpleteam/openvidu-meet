@@ -8,10 +8,12 @@ import { QuizServiceAuthService } from '../../../src/services/quiz-service-auth.
 
 const configuredFile = MEET_ENV.QUIZ_SERVICE_KEY_FILE;
 const adminKey = MEET_ENV.INITIAL_API_KEY;
+const sources = MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES;
 const directory = mkdtempSync(join(tmpdir(), 'quiz-service-auth-'));
 afterEach(() => {
 	MEET_ENV.QUIZ_SERVICE_KEY_FILE = configuredFile;
 	MEET_ENV.INITIAL_API_KEY = adminKey;
+	MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = sources;
 });
 afterAll(() => {
 	rmSync(directory, { recursive: true });
@@ -31,12 +33,29 @@ describe('scoped Quiz credential', () => {
 			path = join(directory, 'valid');
 		writeFileSync(path, key);
 		MEET_ENV.QUIZ_SERVICE_KEY_FILE = path;
+		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = ['127.0.0.1', '::1'];
 		const auth = new QuizServiceAuthService();
-		expect(() => auth.validate(key)).not.toThrow();
+		expect(() => auth.validate(key, '127.0.0.1')).not.toThrow();
 		for (const input of [undefined, [key], key + 'x', key.slice(1), 'a'.repeat(1000)]) {
-			expect(() => auth.validate(input)).toThrow('Invalid Quiz service credential');
+			expect(() => auth.validate(input, '::ffff:127.0.0.1')).toThrow('Invalid Quiz service credential');
 		}
 		MEET_ENV.INITIAL_API_KEY = key;
 		expect(() => new QuizServiceAuthService()).toThrow('unavailable');
+	});
+	it('requires explicit literal TCP sources and rejects absent, foreign and malformed sources', () => {
+		const key = randomBytes(32).toString('base64url'),
+			path = join(directory, 'source-test');
+		writeFileSync(path, key);
+		MEET_ENV.QUIZ_SERVICE_KEY_FILE = path;
+		for (const list of [[], ['proxy.example'], ['0.0.0.0/0']]) {
+			MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = list;
+			expect(() => new QuizServiceAuthService()).toThrow('unavailable');
+		}
+		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = ['172.30.43.2'];
+		const auth = new QuizServiceAuthService();
+		expect(() => auth.validate(key, '::ffff:172.30.43.2')).not.toThrow();
+		for (const remote of [undefined, '127.0.0.1', '172.30.43.3', '172.30.43.2,127.0.0.1']) {
+			expect(() => auth.validate(key, remote)).toThrow('source denied');
+		}
 	});
 });
