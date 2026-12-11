@@ -226,16 +226,27 @@ export class PluginActivationService {
 	}
 
 	// Service introspection must not depend on a browser request session.
-	async requireActiveQuiz(callId: string, activationId: string): Promise<void> {
+	async requireActivePlugin(callId: string, activationId: string) {
 		if (!MEET_ENV.PLUGIN_MANAGER_URL) throw this.managerUnavailable();
 
 		const registration = (await this.read(this.storageKey(callId))).find(
-			(item): item is Registration => 'activationId' in item && item.activationId === activationId && item.pluginId === 'quiz'
+			(item): item is Registration => 'activationId' in item && item.activationId === activationId
 		);
 
 		if (!registration || (await this.status(callId, registration)).state !== 'ACTIVE') {
-			throw new OpenViduMeetError('Not Found', 'Quiz activation is not active in this call', 404);
+			throw new OpenViduMeetError('Not Found', 'Plugin activation is not active in this call', 404);
 		}
+
+		return registration;
+	}
+
+	async serviceActivation(activationId: string, pluginId: string, active: boolean) {
+		const status = await this.managerRequest('/v1/activations/' + encodeURIComponent(activationId), statusSchema, undefined, true);
+
+		if (status.activationId !== activationId || status.pluginId !== pluginId ||
+			(active && status.state !== 'ACTIVE')) throw errorResourceNotFound();
+
+		return status;
 	}
 
 	private async requireModerator(roomId: string, callId: string): Promise<string> {
@@ -365,7 +376,7 @@ export class PluginActivationService {
 		}
 	}
 
-	private async managerRequest<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+	private async managerRequest<T>(path: string, schema: z.ZodType<T>, init?: RequestInit, allowNotFound = false): Promise<T> {
 		try {
 			const response = await fetch(new URL(path, MEET_ENV.PLUGIN_MANAGER_URL), {
 				...init,
@@ -374,10 +385,14 @@ export class PluginActivationService {
 				signal: AbortSignal.timeout(5000)
 			});
 
+			if (allowNotFound && response.status === 404) throw errorResourceNotFound();
+
 			if (!response.ok) throw this.managerUnavailable();
 
 			return schema.parse(await response.json());
-		} catch {
+		} catch (error) {
+			if (allowNotFound && error instanceof OpenViduMeetError && error.statusCode === 404) throw error;
+
 			throw this.managerUnavailable();
 		}
 	}

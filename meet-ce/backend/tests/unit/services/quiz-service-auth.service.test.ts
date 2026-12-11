@@ -1,61 +1,45 @@
-import { afterAll, afterEach, describe, expect, it } from '@jest/globals';
+﻿import { afterAll, afterEach, describe, expect, it } from '@jest/globals';
 import { randomBytes } from 'crypto';
 import { mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { MEET_ENV } from '../../../src/environment.js';
-import { QuizServiceAuthService } from '../../../src/services/quiz-service-auth.service.js';
-
-const configuredFile = MEET_ENV.QUIZ_SERVICE_KEY_FILE;
-const adminKey = MEET_ENV.INITIAL_API_KEY;
-const sources = MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES;
-const directory = mkdtempSync(join(tmpdir(), 'quiz-service-auth-'));
-afterEach(() => {
-	MEET_ENV.QUIZ_SERVICE_KEY_FILE = configuredFile;
-	MEET_ENV.INITIAL_API_KEY = adminKey;
-	MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = sources;
-});
-afterAll(() => {
-	rmSync(directory, { recursive: true });
-});
-describe('scoped Quiz credential', () => {
-	it('fails closed without configuration and with invalid/missing secret files', () => {
-		MEET_ENV.QUIZ_SERVICE_KEY_FILE = '';
-		expect(() => new QuizServiceAuthService().validate('anything')).toThrow('unavailable');
-		MEET_ENV.QUIZ_SERVICE_KEY_FILE = join(directory, 'missing');
-		expect(() => new QuizServiceAuthService()).toThrow('unavailable');
-		writeFileSync(join(directory, 'short'), 'short');
-		MEET_ENV.QUIZ_SERVICE_KEY_FILE = join(directory, 'short');
-		expect(() => new QuizServiceAuthService()).toThrow('unavailable');
+import { PluginServiceAuthService } from '../../../src/services/plugin-service-auth.service.js';
+const previous = MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE;
+const admin = MEET_ENV.INITIAL_API_KEY;
+const directory = mkdtempSync(join(tmpdir(), 'plugin-service-auth-'));
+const file = join(directory, 'config');
+const key = randomBytes(32).toString('base64url');
+const keyFile = join(directory, 'key');
+writeFileSync(keyFile, key);
+function configure(patch: object = {}) {
+	MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE = file;
+	writeFileSync(file, JSON.stringify({ schemaVersion: 1, plugins: [{ pluginId: 'probe', launchEnabled: true,
+		apiBaseUrl: 'https://plugins.example/probe/api', serviceKeyFile: keyFile,
+		allowedSources: ['127.0.0.1'], scopes: ['grant.verify'], ...patch }] }));
+}
+afterEach(() => { MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE = previous; MEET_ENV.INITIAL_API_KEY = admin; });
+afterAll(() => { rmSync(directory, { recursive: true }); });
+describe('per-plugin service credential', () => {
+	it('fails closed without configuration and with invalid config, key or destination', () => {
+		MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE = '';
+		expect(() => new PluginServiceAuthService().validate('Bearer ' + key, '127.0.0.1')).toThrow();
+		for (const patch of [{ serviceKeyFile: join(directory, 'missing') }, { allowedSources: [] },
+			{ allowedSources: ['0.0.0.0/0'] }, { apiBaseUrl: 'http://plugins.example/api' },
+			{ apiBaseUrl: 'https://user@plugins.example/api' }, { apiBaseUrl: 'https://plugins.example/a/../api' },
+			{ apiBaseUrl: 'https://plugins.example/api?key=value' }, { scopes: ['admin'] }]) {
+			configure(patch); expect(() => new PluginServiceAuthService()).toThrow('unavailable');
+		}
 	});
-	it('accepts dedicated 256 bit key, rejects admin reuse and all wrong inputs', () => {
-		const key = randomBytes(32).toString('base64url'),
-			path = join(directory, 'valid');
-		writeFileSync(path, key);
-		MEET_ENV.QUIZ_SERVICE_KEY_FILE = path;
-		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = ['127.0.0.1', '::1'];
-		const auth = new QuizServiceAuthService();
-		expect(() => auth.validate(key, '127.0.0.1')).not.toThrow();
-		for (const input of [undefined, [key], key + 'x', key.slice(1), 'a'.repeat(1000)]) {
-			expect(() => auth.validate(input, '::ffff:127.0.0.1')).toThrow('Invalid Quiz service credential');
+	it('authenticates its identity and rejects bad keys, sources and admin reuse', () => {
+		configure(); const auth = new PluginServiceAuthService();
+		expect(auth.validate('Bearer ' + key, '::ffff:127.0.0.1').pluginId).toBe('probe');
+		for (const input of [undefined, [key], key, 'Bearer ' + key + 'x', 'Bearer ' + key.slice(1)]) {
+			expect(() => auth.validate(input, '127.0.0.1')).toThrow('Invalid service credential');
 		}
-		MEET_ENV.INITIAL_API_KEY = key;
-		expect(() => new QuizServiceAuthService()).toThrow('unavailable');
-	});
-	it('requires explicit literal TCP sources and rejects absent, foreign and malformed sources', () => {
-		const key = randomBytes(32).toString('base64url'),
-			path = join(directory, 'source-test');
-		writeFileSync(path, key);
-		MEET_ENV.QUIZ_SERVICE_KEY_FILE = path;
-		for (const list of [[], ['proxy.example'], ['0.0.0.0/0']]) {
-			MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = list;
-			expect(() => new QuizServiceAuthService()).toThrow('unavailable');
+		for (const source of [undefined, '172.30.43.3', '127.0.0.1,172.30.43.2']) {
+			expect(() => auth.validate('Bearer ' + key, source)).toThrow('source denied');
 		}
-		MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES = ['172.30.43.2'];
-		const auth = new QuizServiceAuthService();
-		expect(() => auth.validate(key, '::ffff:172.30.43.2')).not.toThrow();
-		for (const remote of [undefined, '127.0.0.1', '172.30.43.3', '172.30.43.2,127.0.0.1']) {
-			expect(() => auth.validate(key, remote)).toThrow('source denied');
-		}
+		MEET_ENV.INITIAL_API_KEY = key; expect(() => new PluginServiceAuthService()).toThrow('unavailable');
 	});
 });

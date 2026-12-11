@@ -5,15 +5,15 @@ const schema = new Schema<{ _id: string; version: number }>(
 	{ _id: String, version: { type: Number, required: true } },
 	{ versionKey: false, bufferCommands: false }
 );
-export const QuizRosterVersionModel = model('QuizRosterVersion', schema);
+export const PluginRosterVersionModel = model('PluginRosterVersion', schema);
 
 @injectable()
-export class QuizRosterVersionService {
+export class PluginRosterVersionService {
 	// Durable reservation BEFORE observation: a slow earlier request retains its smaller version.
 	// Never expire/reset these small records while any consumer can retain a snapshot for the SID.
 	async reserve(callId: string): Promise<number> {
 		const update = (upsert: boolean) =>
-			QuizRosterVersionModel.findOneAndUpdate(
+			PluginRosterVersionModel.findOneAndUpdate(
 				{ _id: callId, version: { $lt: Number.MAX_SAFE_INTEGER } },
 				{ $inc: { version: 1 } },
 				{ upsert, returnDocument: 'after', writeConcern: { w: 'majority' }, maxTimeMS: 3000 }

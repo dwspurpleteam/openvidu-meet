@@ -7,7 +7,7 @@ import { UserService } from '../services/user.service.js';
 
 export type RoomMemberAccess = Pick<MeetRoomMemberTokenMetadata, 'iat' | 'roomId' | 'memberId' | 'userId'>;
 
-// Shared by room-member authentication and Quiz introspection. Storage errors propagate.
+// Shared by room-member authentication and plugin introspection. Storage errors propagate.
 export async function validateCurrentRoomMember(
 	metadata: RoomMemberAccess,
 	participantIdentity?: string

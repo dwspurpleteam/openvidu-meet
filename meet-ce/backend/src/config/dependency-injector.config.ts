@@ -55,9 +55,9 @@ import { RoomScheduledTasksService } from '../services/room-scheduled-tasks.serv
 import { RoomService } from '../services/room.service.js';
 import { WebhookDispatcherService } from '../services/webhook-dispatcher.service.js';
 import { WebhookRegistryService } from '../services/webhook-registry.service.js';
-import { QuizServiceAuthService } from '../services/quiz-service-auth.service.js';
-import { QuizRosterVersionService } from '../services/quiz-roster-version.service.js';
-import { QuizContextService } from '../services/quiz-context.service.js';
+import { PluginServiceAuthService } from '../services/plugin-service-auth.service.js';
+import { PluginRosterVersionService } from '../services/plugin-roster-version.service.js';
+import { PluginContextService } from '../services/plugin-context.service.js';
 
 /*
  * Dependency injection is fully explicit: every service declares its collaborators with
@@ -161,9 +161,9 @@ const domainModule = new ContainerModule(({ bind }) => {
 	bind(RoomService).toSelf().inSingletonScope();
 	bind(MeetingService).toSelf().inSingletonScope();
 	bind(PluginActivationService).toSelf().inSingletonScope();
-	bind(QuizContextService).toSelf().inSingletonScope();
-	bind(QuizRosterVersionService).toSelf().inSingletonScope();
-	bind(QuizServiceAuthService).toSelf().inSingletonScope();
+	bind(PluginContextService).toSelf().inSingletonScope();
+	bind(PluginRosterVersionService).toSelf().inSingletonScope();
+	bind(PluginServiceAuthService).toSelf().inSingletonScope();
 
 	bind(ParticipantNameService).toSelf().inSingletonScope();
 	bind(ParticipantTokenRevocationService).toSelf().inSingletonScope();

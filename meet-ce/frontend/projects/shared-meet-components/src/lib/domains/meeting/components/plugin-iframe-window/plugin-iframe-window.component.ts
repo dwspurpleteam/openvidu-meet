@@ -23,8 +23,11 @@ export interface PluginWindow {
 export function getPluginIframeUrl(raw: string, activationId?: string): string | null {
 	try {
 		const url = new URL(raw);
+
 		if (url.protocol !== 'https:' || url.username || url.password) return null;
+
 		if (activationId) url.searchParams.set('activationId', activationId);
+
 		return url.href;
 	} catch {
 		return null;
@@ -67,7 +70,7 @@ export class PluginIframeWindowComponent implements OnDestroy {
 	private readonly member = inject(RoomMemberContextService);
 	private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('pluginFrame');
 	readonly plugin = input.required<PluginWindow>();
-	private readonly url = computed(() => getPluginIframeUrl(this.plugin().url, this.plugin().pluginId === 'quiz' ? this.plugin().activationId : undefined));
+	private readonly url = computed(() => getPluginIframeUrl(this.plugin().url, this.plugin().activationId));
 	readonly resourceUrl = computed(() => {
 		const url = this.url();
 		return url ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
@@ -79,10 +82,74 @@ export class PluginIframeWindowComponent implements OnDestroy {
 	private generation = 0;
 	private disposed = false;
 	private initialLoad = true;
+	private documentProof?: { url: string; nonce: string };
+	private preparingDocument?: Promise<void>;
+
+	private async prepareDocument(): Promise<void> {
+		if (this.preparingDocument) return this.preparingDocument;
+
+		const url = this.url();
+		const plugin = this.plugin();
+
+		if (!url || !plugin.activationId || !plugin.pluginId || this.disposed) return;
+
+		this.preparingDocument = (async () => {
+			// Fetch the registered entry ourselves: WindowProxy/source alone survives navigation.
+			const response = await fetch(url, {
+				credentials: 'omit',
+				cache: 'no-store',
+				redirect: 'error',
+				signal: AbortSignal.timeout(4500)
+			});
+
+			if (!response.ok || response.url !== url || !response.headers.get('content-type')?.includes('text/html'))
+				throw new Error('Frontend unavailable');
+
+			const html = await response.text();
+
+			if (html.length > 1048576 || this.disposed || this.plugin() !== plugin || this.url() !== url) return;
+
+			const bytes = crypto.getRandomValues(new Uint8Array(32));
+			const nonce = btoa(String.fromCharCode(...bytes))
+				.replace(/\+/g, '-')
+				.replace(/\//g, '_')
+				.replace(/=+$/, '');
+			const document = new DOMParser().parseFromString(html, 'text/html');
+			document.querySelectorAll('base,meta[name="plugin-document-nonce"]').forEach((element) => element.remove());
+			const base = document.createElement('base');
+			base.href = url;
+			document.head.prepend(base);
+			const proof = document.createElement('meta');
+			proof.name = 'plugin-document-nonce';
+			proof.content = nonce;
+			document.head.append(proof);
+			const iframe = this.frame()?.nativeElement;
+
+			if (!iframe) return;
+
+			this.resetSecureRequests();
+			this.documentProof = { url, nonce };
+			iframe.srcdoc = '<!doctype html>' + document.documentElement.outerHTML;
+		})();
+
+		try {
+			await this.preparingDocument;
+		} finally {
+			this.preparingDocument = undefined;
+		}
+	}
 
 	constructor() {
 		effect(() => {
-			this.plugin(); this.meeting.lkRoom(); this.member.roomMemberToken();
+			this.plugin();
+
+			if (this.documentProof && this.documentProof.url !== this.url()) {
+				this.documentProof = undefined;
+				this.frame()?.nativeElement.removeAttribute('srcdoc');
+			}
+
+			this.meeting.lkRoom();
+			this.member.roomMemberToken();
 			this.resetSecureRequests();
 		});
 	}
@@ -96,7 +163,10 @@ export class PluginIframeWindowComponent implements OnDestroy {
 	resetSecureRequests(): void {
 		this.generation++;
 
-		for (const [port, timer] of this.ports) { clearTimeout(timer); port.close(); }
+		for (const [port, timer] of this.ports) {
+			clearTimeout(timer);
+			port.close();
+		}
 
 		this.ports.clear();
 	}
@@ -114,49 +184,112 @@ export class PluginIframeWindowComponent implements OnDestroy {
 		const port = event.ports[0];
 		let request;
 
-		try { request = parseGetLaunchContextMessage(event.data); }
-		catch { port.close(); return; }
+		try {
+			request = parseGetLaunchContextMessage(event.data);
+		} catch {
+			port.close();
+			return;
+		}
 
 		const plugin = this.plugin();
+
+		// Only the fetched document receives this proof. A redirected/navigated document cannot refresh.
+		if (
+			!this.documentProof ||
+			this.documentProof.url !== this.url() ||
+			request.documentNonce !== this.documentProof.nonce
+		) {
+			port.close();
+
+			try {
+				await this.prepareDocument();
+			} catch {
+				/* No grant on fetch/redirect/CORS failure. */
+			}
+
+			return;
+		}
+
 		const room = this.meeting.lkRoom();
 		const token = this.member.roomMemberToken();
 		const generation = this.generation;
-		const timer = setTimeout(() => { this.ports.delete(port); port.close(); }, 5000);
+		const timer = setTimeout(() => {
+			this.ports.delete(port);
+			port.close();
+		}, 5000);
 		this.ports.set(port, timer);
-		const current = () => !this.disposed && this.ports.has(port) && this.generation === generation &&
-			this.plugin() === plugin && this.meeting.lkRoom() === room &&
-			this.member.roomMemberToken() === token && this.frame()?.nativeElement.contentWindow === frame;
-		const envelope = { schemaVersion: 1, requestId: request.requestId, nonce: request.nonce };
+		const current = () =>
+			!this.disposed &&
+			this.ports.has(port) &&
+			this.generation === generation &&
+			this.plugin() === plugin &&
+			this.meeting.lkRoom() === room &&
+			this.member.roomMemberToken() === token &&
+			this.frame()?.nativeElement.contentWindow === frame;
+		const envelope = { schemaVersion: 2, requestId: request.requestId, nonce: request.nonce };
 
 		try {
-			if (!room || !token || plugin.pluginId !== 'quiz' || plugin.activationId !== request.activationId ||
-				plugin.id !== 'plugin:' + request.activationId || !plugin.callId) throw new Error();
+			if (
+				!room ||
+				!token ||
+				!plugin.pluginId ||
+				plugin.activationId !== request.activationId ||
+				plugin.id !== 'plugin:' + request.activationId ||
+				!plugin.callId
+			)
+				throw new Error();
 
 			const callId = await room.getSid();
 
 			if (!current() || callId !== plugin.callId) throw new Error();
 
-			const data = parseSecureLaunchContext(await firstValueFrom(this.http.post<unknown>(
-				this.runtime.resolveUrl(HttpService.INTERNAL_API_PATH_PREFIX + '/rooms/' + encodeURIComponent(room.name) +
-					'/plugin-activations/' + encodeURIComponent(request.activationId) + '/launch-context'), {},
-				{ headers: { [HTTP_HEADERS.ROOM_MEMBER_TOKEN]: 'Bearer ' + token }, timeout: 4500 }
-			)));
+			const data = parseSecureLaunchContext(
+				await firstValueFrom(
+					this.http.post<unknown>(
+						this.runtime.resolveUrl(
+							HttpService.INTERNAL_API_PATH_PREFIX +
+								'/rooms/' +
+								encodeURIComponent(room.name) +
+								'/plugin-activations/' +
+								encodeURIComponent(request.activationId) +
+								'/launch-context'
+						),
+						{ schemaVersion: 2 },
+						{ headers: { [HTTP_HEADERS.ROOM_MEMBER_TOKEN]: 'Bearer ' + token }, timeout: 4500 }
+					)
+				)
+			);
 			const latestCallId = await room.getSid();
 
-			if (!current() || latestCallId !== callId || data.activationId !== request.activationId ||
-				data.roomId !== room.name || data.runtimeCallId !== callId ||
-				data.launchParams.session.id !== this.meeting.localParticipant()?.identity ||
-				Date.parse(data.expiresAt) <= Date.now()) return;
+			if (
+				!current() ||
+				latestCallId !== callId ||
+				data.activationId !== request.activationId ||
+				data.pluginId !== plugin.pluginId ||
+				data.roomId !== room.name ||
+				data.runtimeCallId !== callId ||
+				data.session.id !== this.meeting.localParticipant()?.identity ||
+				Date.parse(data.expiresAt) <= Date.now()
+			)
+				return;
 
 			port.postMessage({ ...envelope, type: 'PluginGetLaunchContextResult', data });
 		} catch (error) {
 			if (current()) {
-				const code = error instanceof HttpErrorResponse ?
-					(error.status === 403 ? 'ACCESS_DENIED' : [401, 404].includes(error.status) ? 'LAUNCH_CONTEXT_NOT_READY' : 'HOST_UNAVAILABLE') : 'LAUNCH_CONTEXT_NOT_READY';
+				const code =
+					error instanceof HttpErrorResponse
+						? error.status === 403
+							? 'ACCESS_DENIED'
+							: [401, 404].includes(error.status)
+								? 'CONTEXT_NOT_READY'
+								: 'HOST_UNAVAILABLE'
+						: 'CONTEXT_NOT_READY';
 				port.postMessage({ ...envelope, type: 'PluginGetLaunchContextError', error: { code } });
 			}
 		} finally {
-			clearTimeout(timer); this.ports.delete(port); port.close();
+			clearTimeout(timer);
+			this.ports.delete(port);
+			port.close();
 		}
 	}
 
