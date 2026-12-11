@@ -62,7 +62,7 @@ export class PluginActivationService {
 
 		for (const item of this.activations().values()) {
 			if (item.state === 'ACTIVE' && item.ui && getPluginIframeUrl(item.ui.url)) {
-				windows.push({ id: 'plugin:' + item.activationId, ...item.ui });
+				windows.push({ id: 'plugin:' + item.activationId, activationId: item.activationId, pluginId: item.pluginId, callId: this.call()?.callId, ...item.ui });
 			}
 		}
 

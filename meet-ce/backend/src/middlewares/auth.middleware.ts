@@ -2,6 +2,7 @@ import type { MeetUserRole } from '@openvidu-meet/typings';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { container } from '../config/dependency-injector.config.js';
 import { INTERNAL_CONFIG } from '../config/internal-config.js';
+import { validateCurrentRoomMember } from '../helpers/room-member-access.helper.js';
 import {
 	OpenViduMeetError,
 	errorInsufficientPermissions,
@@ -14,11 +15,8 @@ import {
 	rejectRequestFromMeetError
 } from '../models/error.model.js';
 import { TokenType } from '../models/token.model.js';
-import { RoomMemberRepository } from '../repositories/room-member.repository.js';
-import { RoomRepository } from '../repositories/room.repository.js';
 import { ApiKeyService } from '../services/api-key.service.js';
 import { LoggerService } from '../services/logger.service.js';
-import { ParticipantTokenRevocationService } from '../services/participant-token-revocation.service.js';
 import { RequestSessionService } from '../services/request-session.service.js';
 import { TokenService } from '../services/token.service.js';
 import { UserService } from '../services/user.service.js';
@@ -213,45 +211,7 @@ export const roomMemberTokenValidator: AuthValidator = {
 
 			// Validate the room member token metadata
 			const parsedMetadata = tokenService.parseRoomMemberTokenMetadata(tokenMetadata);
-			const { iat, roomId, memberId, userId } = parsedMetadata;
-
-			const roomRepository = container.get(RoomRepository);
-			const room = await roomRepository.findByRoomId(roomId, ['rolesUpdatedAt']);
-
-			// Always validate room role/access updates for any room member token
-			if (!room || iat < room.rolesUpdatedAt) {
-				throw new Error('Token has outdated permissions');
-			}
-
-			const tokenRevocationService = container.get(ParticipantTokenRevocationService);
-
-			if (participantIdentity && (await tokenRevocationService.isRevoked(roomId, participantIdentity, iat))) {
-				throw new Error('Token was issued before the participant role changed');
-			}
-
-			// If the token has a memberId, validate that permissions haven't been updated after token issuance
-			if (memberId) {
-				const roomMemberRepository = container.get(RoomMemberRepository);
-				const roomMember = await roomMemberRepository.findByRoomAndMemberId(roomId, memberId, [
-					'permissionsUpdatedAt'
-				]);
-
-				// If member not found or permissions were updated after token issuance, invalidate token
-				if (!roomMember || iat < roomMember.permissionsUpdatedAt) {
-					throw new Error('Token has outdated permissions');
-				}
-			}
-
-			// If the token is associated with a user, validate user role wasn't updated after token issuance
-			if (userId) {
-				const userService = container.get(UserService);
-				const user = await userService.getUser(userId, ['roleUpdatedAt']);
-
-				// If user not found or role was updated after token issuance, invalidate token
-				if (!user || iat < user.roleUpdatedAt) {
-					throw new Error('Token has outdated permissions');
-				}
-			}
+			await validateCurrentRoomMember(parsedMetadata, participantIdentity);
 
 			// Set room member token metadata in the session
 			requestSessionService.setRoomMemberTokenInfo(parsedMetadata, participantIdentity);

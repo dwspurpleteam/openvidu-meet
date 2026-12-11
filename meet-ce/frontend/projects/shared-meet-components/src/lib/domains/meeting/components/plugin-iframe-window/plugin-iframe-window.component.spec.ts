@@ -1,10 +1,19 @@
+import { HttpClient } from '@angular/common/http';
+import { RuntimeConfigService } from '../../../../shared/services/runtime-config.service';
+import { of, Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { RoomMemberContextService } from '../../../room-members/services/room-member-context.service';
 import { MeetingStateService } from '../../services/meeting-state.service';
-import { PluginIframeWindowComponent } from './plugin-iframe-window.component';
+import { PluginIframeWindowComponent, getPluginIframeUrl } from './plugin-iframe-window.component';
 
 describe('PluginIframeWindowComponent', () => {
+	it('binds quiz bootstrap activation without changing legacy URLs', () => {
+        expect(getPluginIframeUrl('https://plugins.example/quiz?activationId=other&theme=dark#view', 'expected'))
+            .toBe('https://plugins.example/quiz?activationId=expected&theme=dark#view');
+        expect(getPluginIframeUrl('https://plugins.example/notes?theme=dark')).toBe('https://plugins.example/notes?theme=dark');
+        expect(getPluginIframeUrl('https://secret@plugins.example/quiz', 'expected')).toBeNull();
+    });
 	const room = signal<any>(undefined);
 	const participant = signal<any>(undefined);
 	const token = signal<string | undefined>(undefined);
@@ -15,6 +24,8 @@ describe('PluginIframeWindowComponent', () => {
 		token.set(undefined);
 		TestBed.configureTestingModule({
 			providers: [
+				{ provide: HttpClient, useValue: { post: jasmine.createSpy('post') } },
+				{ provide: RuntimeConfigService, useValue: { resolveUrl: (path: string) => path } },
 				{ provide: MeetingStateService, useValue: { lkRoom: room, localParticipant: participant } },
 				{ provide: RoomMemberContextService, useValue: { roomMemberToken: token } }
 			]
@@ -39,6 +50,71 @@ describe('PluginIframeWindowComponent', () => {
 	function tokenFor(metadata: object): string {
 		return `${btoa('{}')}.${btoa(JSON.stringify({ sub: 'session', metadata: JSON.stringify(metadata) }))}.signature`;
 	}
+
+	it('bootstraps only fetched registered HTML; a navigated document cannot obtain a grant', async () => {
+		const { fixture, frame } = setup();
+		const activationId = '799f032c-0260-4b80-b9ad-7b05ab39a2cb';
+		fixture.componentRef.setInput('plugin', { id:'plugin:'+activationId, activationId, pluginId:'probe', callId:'RM_call', title:'Probe', url:'https://plugins.example/probe' });
+		fixture.detectChanges();
+		const url='https://plugins.example/probe?activationId='+activationId;
+		const response=new Response('<html><head></head><body>Trusted</body></html>',{headers:{'content-type':'text/html'}});
+		Object.defineProperty(response,'url',{value:url});
+		const fetcher=spyOn(window,'fetch').and.resolveTo(response);
+		const post=TestBed.inject(HttpClient).post as jasmine.Spy;
+		const port={postMessage:jasmine.createSpy('reply'),close:jasmine.createSpy('close')} as unknown as MessagePort;
+		const request={type:'PluginGetLaunchContext',schemaVersion:2,activationId,requestId:'b'.repeat(43),nonce:'c'.repeat(43)};
+		await fixture.componentInstance.onMessage({origin:'null',source:frame,ports:[port],data:request} as unknown as MessageEvent);
+		expect(fetcher).toHaveBeenCalledWith(url,jasmine.objectContaining({redirect:'error',credentials:'omit'}));
+		expect(fixture.nativeElement.querySelector('iframe').srcdoc).toContain('plugin-document-nonce');
+		expect(post).not.toHaveBeenCalled(); expect(port.postMessage).not.toHaveBeenCalled();
+		// Same WindowProxy after same-origin/path navigation is insufficient without document proof.
+		fetcher.and.rejectWith(new TypeError('redirect blocked'));
+		await fixture.componentInstance.onMessage({origin:'null',source:frame,ports:[port],data:request} as unknown as MessageEvent);
+		expect(post).not.toHaveBeenCalled(); expect(port.postMessage).not.toHaveBeenCalled();
+	});
+
+	it('refuses initial redirects or a mismatched fetched document before issuing any grant', async () => {
+		const { fixture, frame } = setup();
+		const activationId='799f032c-0260-4b80-b9ad-7b05ab39a2cb';
+		fixture.componentRef.setInput('plugin',{id:'plugin:'+activationId,activationId,pluginId:'probe',callId:'RM_call',title:'Probe',url:'https://plugins.example/probe'});
+		fixture.detectChanges();
+		const response=new Response('<html>Foreign</html>',{headers:{'content-type':'text/html'}});
+		Object.defineProperty(response,'url',{value:'https://plugins.example/other'});
+		spyOn(window,'fetch').and.resolveTo(response);
+		const port={postMessage:jasmine.createSpy('reply'),close:jasmine.createSpy('close')} as unknown as MessagePort;
+		await fixture.componentInstance.onMessage({origin:'null',source:frame,ports:[port],data:{type:'PluginGetLaunchContext',schemaVersion:2,activationId,requestId:'b'.repeat(43),nonce:'c'.repeat(43)}} as unknown as MessageEvent);
+		expect((TestBed.inject(HttpClient).post as jasmine.Spy)).not.toHaveBeenCalled();
+		expect(port.postMessage).not.toHaveBeenCalled();
+	});
+
+	it('delivers grant only through the transferred port of the bound opaque iframe', async () => {
+		room.set({ name: 'room', localParticipant: { identity: 'session' }, getSid: async () => 'RM_call' });
+		participant.set({ identity: 'session', name: 'Alice' }); token.set('parent-secret');
+		const { fixture, frame, send } = setup();
+		const activationId = '799f032c-0260-4b80-b9ad-7b05ab39a2cb';
+		fixture.componentRef.setInput('plugin', { id: 'plugin:' + activationId, activationId, pluginId: 'quiz', callId: 'RM_call', title: 'Quiz', url: 'https://plugins.example/quiz' });
+		fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('iframe').src).toBe('https://plugins.example/quiz?activationId=' + activationId);
+		const post = TestBed.inject(HttpClient).post as jasmine.Spy;
+		const data = { schemaVersion: 2, activationId, roomId: 'room', runtimeCallId: 'RM_call', subjectId: 'subject',
+			pluginId:'quiz',session:{id:'session'},identity:{kind:'account',identified:true},platformRole:'speaker',platformPermissions:{meetingJoin:true},
+			apiBaseUrl: 'https://plugins.example/quiz/api/v1', accessToken: 'a'.repeat(43), expiresAt: new Date(Date.now()+120000).toISOString() };
+		post.and.returnValue(of(data));
+		const port = { postMessage: jasmine.createSpy('port'), close: jasmine.createSpy('close') } as unknown as MessagePort;
+		Object.assign(fixture.componentInstance, { documentProof: { url: 'https://plugins.example/quiz?activationId=' + activationId, nonce: 'z'.repeat(43) } });
+		const event = { origin: 'null', source: frame, ports: [port], data: { type: 'PluginGetLaunchContext', schemaVersion: 2, documentNonce: 'z'.repeat(43), activationId, requestId: 'b'.repeat(43), nonce: 'c'.repeat(43) } };
+		await fixture.componentInstance.onMessage({ ...event, source: window } as unknown as MessageEvent);
+		await fixture.componentInstance.onMessage({ ...event, origin: 'https://evil.example' } as unknown as MessageEvent);
+		expect(post).not.toHaveBeenCalled();
+		await fixture.componentInstance.onMessage(event as unknown as MessageEvent);
+		expect(port.postMessage).toHaveBeenCalledWith(jasmine.objectContaining({ type: 'PluginGetLaunchContextResult', data }));
+		expect(send).not.toHaveBeenCalled(); expect(port.close).toHaveBeenCalled();
+		const pending = new Subject<unknown>(); post.and.returnValue(pending);
+		const delayed = fixture.componentInstance.onMessage(event as unknown as MessageEvent);
+		await Promise.resolve();
+		fixture.componentInstance.ngOnDestroy(); pending.next(data); pending.complete(); await delayed;
+		expect(port.postMessage).toHaveBeenCalledTimes(1);
+	});
 
 	it('returns the call sid and current user only to the plugin window', async () => {
 		room.set({

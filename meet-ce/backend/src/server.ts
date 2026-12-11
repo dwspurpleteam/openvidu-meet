@@ -1,3 +1,4 @@
+import { pluginLaunchRouter, pluginServiceRouter } from './routes/plugin-context.routes.js';
 import 'zod/compile';
 import chalk from 'chalk';
 import compression from 'compression';
@@ -70,6 +71,14 @@ const createApp = () => {
 				: trustProxyValue;
 	app.set('trust proxy', parsedTrustProxy);
 
+	// Also cover errors raised by the body parser before the plugin routers run.
+	app.use((req: Request, res: Response, next) => {
+		if (req.path.includes('/internal-api/v1/plugin-services/') || /\/plugin-activations\/[^/]+\/launch-context$/.test(req.path)) {
+			res.set('Cache-Control', 'no-store');
+		}
+
+		next();
+	});
 	app.use(express.json({ limit: INTERNAL_CONFIG.REQUEST_BODY_LIMIT }));
 	app.use(cookieParser());
 
@@ -115,6 +124,8 @@ const createApp = () => {
 	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/auth`, authRouter);
 	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/api-keys`, apiKeyRouter);
 	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/users`, internalUserRouter);
+	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/rooms`, pluginLaunchRouter);
+	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/plugin-services`, pluginServiceRouter);
 	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/rooms`, pluginActivationRouter);
 	appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/rooms`, internalRoomRouter);
 	// appRouter.use(`${INTERNAL_CONFIG.INTERNAL_API_BASE_PATH_V1}/recordings`, internalRecordingRouter);

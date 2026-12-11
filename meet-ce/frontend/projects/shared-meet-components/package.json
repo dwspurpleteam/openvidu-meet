@@ -27,7 +27,8 @@
 		"@livekit/track-processors": "0.8.1",
 		"jwt-decode": "4.0.0",
 		"livekit-client": "2.22.3",
-		"rxjs": "7.8.2"
+		"rxjs": "7.8.2",
+		"@dwspurpleteam/plugin-frontend-sdk": "*"
 	},
 	"dependencies": {
 		"tslib": "^2.3.1"
