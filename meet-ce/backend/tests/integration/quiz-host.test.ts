@@ -42,6 +42,8 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		credential = randomBytes(32).toString('base64url');
 	const secretDirectory = mkdtempSync(join(tmpdir(), 'quiz-host-'));
 	const keyFile = join(secretDirectory, 'key');
+	const otherCredential = randomBytes(32).toString('base64url');
+	const otherKeyFile = join(secretDirectory, 'other-key');
 	const configFile = join(secretDirectory, 'config');
 	const integration = { pluginId: 'quiz', launchEnabled: true, apiBaseUrl: 'https://plugins.example/api', serviceKeyFile: keyFile, allowedSources: ['127.0.0.1', '::1'], scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[] };
 	const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() } as unknown as LoggerService;
@@ -151,7 +153,10 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		const url = `http://127.0.0.1:${(fixture.address() as AddressInfo).port}`;
 		MEET_ENV.LIVEKIT_URL_PRIVATE = MEET_ENV.PLUGIN_MANAGER_URL = url;
 		writeFileSync(keyFile, credential);
-		writeFileSync(configFile, JSON.stringify({ schemaVersion: 1, plugins: [integration] }));
+		writeFileSync(otherKeyFile, otherCredential);
+		writeFileSync(configFile, JSON.stringify({ schemaVersion: 1, plugins: [integration,
+			{ ...integration, pluginId: 'probe', apiBaseUrl: 'https://plugins.example/different-prefix', serviceKeyFile: otherKeyFile }
+		] }));
 		MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE = configFile;
 		livekit = new LiveKitService(logger);
 		redisService = Object.assign(Object.create(RedisService.prototype), {
@@ -221,6 +226,18 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 			.send({ accessToken: launch.body.accessToken });
 		expect(verified.status).toBe(200);
 		contract('principal', verified.body);
+		// A second valid service key is authenticated, but owns neither the grant nor activation.
+		const foreignVerify = await request(app)
+			.post(`/quiz/activations/${activationId}/grants/verify`)
+			.set('Authorization', 'Bearer ' + otherCredential).send({ accessToken: launch.body.accessToken });
+		expect(foreignVerify.status).toBe(404);
+		for (const operation of ['roster', 'lifecycle']) {
+			const foreign = await request(app).get(`/quiz/activations/${activationId}/${operation}`)
+				.set('Authorization', 'Bearer ' + otherCredential);
+			expect(foreign.status).toBe(404);
+			expect(foreign.body.state).toBeUndefined();
+			expect(foreign.body.members).toBeUndefined();
+		}
 		const keys = await redis.keys('plugin:grant:v2:*');
 		expect(keys).toHaveLength(1);
 		expect(await redis.pttl(keys[0])).toBeLessThanOrEqual(120_000);
