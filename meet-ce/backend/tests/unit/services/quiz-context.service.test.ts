@@ -171,6 +171,14 @@ describe('Quiz host authority', () => {
 		expect((await service.lifecycle(activationId, integration)).state).toBe('ACTIVE');
 	});
 
+	it('requires the operation scope even with a valid service credential', async () => {
+		const previous=integration.scopes; integration.scopes=['grant.verify'];
+		try {
+			const response=await request(app()).get(`/quiz/activations/${activationId}/roster`).set('Authorization','Bearer test-service-key');
+			expect(response.status).toBe(403); expect(response.body.code).toBe('SCOPE_DENIED');
+		} finally { integration.scopes=previous; }
+	});
+
 	it('rejects unknown, expired and foreign grants', async () => {
 		await expect(service.verify('a'.repeat(43), activationId, integration)).rejects.toMatchObject({ statusCode: 401 });
 		const launch = await issue();

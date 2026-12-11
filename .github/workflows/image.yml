@@ -2,7 +2,7 @@ name: delivery
 
 on:
   push:
-    branches: [vareonix/main, dev]
+    branches: [vareonix/main, dev, feature/42/quiz-host-backend]
 
 permissions:
   contents: read
@@ -12,5 +12,6 @@ jobs:
   image:
     uses: dwspurpleteam/.github/.github/workflows/image.yml@main
     with:
-      service: meet
+      # Feature artifacts must never dispatch a production deployment.
+      service: ${{ github.ref != 'refs/heads/feature/42/quiz-host-backend' && 'meet' || '' }}
     secrets: inherit
