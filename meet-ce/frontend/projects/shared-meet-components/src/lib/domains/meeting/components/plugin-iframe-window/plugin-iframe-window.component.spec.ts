@@ -5,9 +5,15 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { RoomMemberContextService } from '../../../room-members/services/room-member-context.service';
 import { MeetingStateService } from '../../services/meeting-state.service';
-import { PluginIframeWindowComponent } from './plugin-iframe-window.component';
+import { PluginIframeWindowComponent, getPluginIframeUrl } from './plugin-iframe-window.component';
 
 describe('PluginIframeWindowComponent', () => {
+	it('binds quiz bootstrap activation without changing legacy URLs', () => {
+        expect(getPluginIframeUrl('https://plugins.example/quiz?activationId=other&theme=dark#view', 'expected'))
+            .toBe('https://plugins.example/quiz?activationId=expected&theme=dark#view');
+        expect(getPluginIframeUrl('https://plugins.example/notes?theme=dark')).toBe('https://plugins.example/notes?theme=dark');
+        expect(getPluginIframeUrl('https://secret@plugins.example/quiz', 'expected')).toBeNull();
+    });
 	const room = signal<any>(undefined);
 	const participant = signal<any>(undefined);
 	const token = signal<string | undefined>(undefined);
@@ -52,6 +58,7 @@ describe('PluginIframeWindowComponent', () => {
 		const activationId = '799f032c-0260-4b80-b9ad-7b05ab39a2cb';
 		fixture.componentRef.setInput('plugin', { id: 'plugin:' + activationId, activationId, pluginId: 'quiz', callId: 'RM_call', title: 'Quiz', url: 'https://plugins.example/quiz' });
 		fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('iframe').src).toBe('https://plugins.example/quiz?activationId=' + activationId);
 		const post = TestBed.inject(HttpClient).post as jasmine.Spy;
 		const data = { schemaVersion: 1, activationId, roomId: 'room', runtimeCallId: 'RM_call', subjectId: 'subject',
 			launchParams: { call: { id: 'RM_call' }, user: { id: 'subject', displayName: 'Alice', isGuest: false }, session: { id: 'session' } },

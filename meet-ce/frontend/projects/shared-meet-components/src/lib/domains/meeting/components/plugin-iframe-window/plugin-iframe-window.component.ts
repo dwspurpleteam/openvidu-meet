@@ -20,10 +20,12 @@ export interface PluginWindow {
 	url: string;
 }
 
-export function getPluginIframeUrl(raw: string): string | null {
+export function getPluginIframeUrl(raw: string, activationId?: string): string | null {
 	try {
 		const url = new URL(raw);
-		return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+		if (url.protocol !== 'https:' || url.username || url.password) return null;
+		if (activationId) url.searchParams.set('activationId', activationId);
+		return url.href;
 	} catch {
 		return null;
 	}
@@ -65,7 +67,7 @@ export class PluginIframeWindowComponent implements OnDestroy {
 	private readonly member = inject(RoomMemberContextService);
 	private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('pluginFrame');
 	readonly plugin = input.required<PluginWindow>();
-	private readonly url = computed(() => getPluginIframeUrl(this.plugin().url));
+	private readonly url = computed(() => getPluginIframeUrl(this.plugin().url, this.plugin().pluginId === 'quiz' ? this.plugin().activationId : undefined));
 	readonly resourceUrl = computed(() => {
 		const url = this.url();
 		return url ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
