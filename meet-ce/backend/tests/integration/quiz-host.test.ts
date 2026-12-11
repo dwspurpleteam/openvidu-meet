@@ -40,6 +40,7 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		memberId = 'personal-link';
 	const activationId = randomUUID(),
 		credential = randomBytes(32).toString('base64url');
+	const otherActivationId = randomUUID();
 	const secretDirectory = mkdtempSync(join(tmpdir(), 'quiz-host-'));
 	const keyFile = join(secretDirectory, 'key');
 	const otherCredential = randomBytes(32).toString('base64url');
@@ -80,9 +81,9 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 			}
 			res.end(
 				JSON.stringify({
-					activationId,
+					activationId: req.url === '/v1/activations/' + otherActivationId ? otherActivationId : activationId,
 					callId,
-					pluginId: 'quiz',
+					pluginId: req.url === '/v1/activations/' + otherActivationId ? 'probe' : 'quiz',
 					requestedVersion: '1',
 					requestedRegistryId: 'local',
 					pluginVersion: '1',
@@ -170,7 +171,10 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		const { RedisKeyName } = await import('../../src/models/redis.model.js');
 		await redis.set(
 			RedisKeyName.PLUGIN_ACTIVATIONS + 'manager:' + callId,
-			JSON.stringify([{ pluginId: 'quiz', pluginVersion: '1', activationId, registryId: 'local', ui: { url: 'https://plugins.example/ui' } }])
+			JSON.stringify([
+				{ pluginId: 'quiz', pluginVersion: '1', activationId, registryId: 'local', ui: { url: 'https://plugins.example/ui' } },
+				{ pluginId: 'probe', pluginVersion: '1', activationId: otherActivationId, registryId: 'local', ui: { url: 'https://plugins.example/another-client' } }
+			])
 		);
 		const memberRepo = new RoomMemberRepository(logger),
 			roomRepo = new RoomRepository(logger, memberRepo);
@@ -243,6 +247,18 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		expect(await redis.pttl(keys[0])).toBeLessThanOrEqual(120_000);
 		expect(await redis.get(keys[0])).not.toContain(token);
 		expect(keys[0]).not.toContain(launch.body.accessToken);
+		const otherLaunch = await request(app)
+			.post(`/rooms/${roomId}/plugin-activations/${otherActivationId}/launch-context`)
+			.set('x-room-member-token', 'Bearer ' + token).send({ schemaVersion: 2 });
+		expect(otherLaunch.status).toBe(200);
+		contract('launch', otherLaunch.body);
+		expect(otherLaunch.body.pluginId).toBe('probe');
+		expect(otherLaunch.body.apiBaseUrl).toBe('https://plugins.example/different-prefix');
+		expect(otherLaunch.body.subjectId).not.toBe(launch.body.subjectId);
+		expect((await request(app).post(`/quiz/activations/${otherActivationId}/grants/verify`)
+			.set('Authorization', 'Bearer ' + otherCredential).send({ accessToken: otherLaunch.body.accessToken })).status).toBe(200);
+		expect((await request(app).post(`/quiz/activations/${otherActivationId}/grants/verify`)
+			.set('Authorization', 'Bearer ' + credential).send({ accessToken: otherLaunch.body.accessToken })).status).toBe(404);
 		contract('roster', await service.roster(activationId, integration));
 		contract('lifecycle', await service.lifecycle(activationId, integration));
 		managerFailure = true;
