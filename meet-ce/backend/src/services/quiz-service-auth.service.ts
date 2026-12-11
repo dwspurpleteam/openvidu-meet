@@ -21,10 +21,14 @@ export class QuizServiceAuthService {
 
 			for (const configured of MEET_ENV.QUIZ_SERVICE_ALLOWED_SOURCES) {
 				const address = this.address(configured);
+
 				if (!address) throw quizUnavailable();
+
 				this.allowedSources.add(address);
 			}
+
 			if (!this.allowedSources.size) throw quizUnavailable();
+
 			this.digest = this.hash(key);
 		} catch {
 			throw quizUnavailable();
@@ -33,7 +37,9 @@ export class QuizServiceAuthService {
 
 	validate(key: unknown, remoteAddress?: string): void {
 		if (!this.digest) throw quizUnavailable();
+
 		const source = this.address(remoteAddress);
+
 		if (!source || !this.allowedSources.has(source)) {
 			throw new OpenViduMeetError('Forbidden', 'Quiz service source denied', 403);
 		}
@@ -45,14 +51,18 @@ export class QuizServiceAuthService {
 
 	private address(value: unknown): string | undefined {
 		if (typeof value !== 'string') return;
+
 		const address = value.startsWith('::ffff:') ? value.slice(7) : value;
+
 		if (!isIP(address)) return;
+
 		try {
 			return isIP(address) === 6 ? new URL('http://[' + address + ']').hostname.slice(1, -1) : address;
 		} catch {
 			return;
 		}
 	}
+
 	private hash(key: string) {
 		return createHash('sha256').update(key).digest();
 	}
