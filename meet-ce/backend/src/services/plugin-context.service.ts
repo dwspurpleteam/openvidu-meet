@@ -4,7 +4,7 @@ import { inject, injectable, LazyServiceIdentifier } from 'inversify';
 import type { ParticipantInfo } from 'livekit-server-sdk';
 import { z } from 'zod';
 import { MeetParticipantHelper } from '../helpers/participant.helper.js';
-import { RoomMemberAccessDenied, validateCurrentRoomMember } from '../helpers/room-member-access.helper.js';
+import { RoomMemberAccessDenied, validateCurrentRoomMember, type RoomMemberAccess } from '../helpers/room-member-access.helper.js';
 import { OpenViduMeetError } from '../models/error.model.js';
 import { LiveKitService } from './livekit.service.js';
 import { PluginActivationService } from './plugin-activation.service.js';
@@ -150,9 +150,8 @@ export class PluginContextService {
 			throw foreignBinding();
 
 		await this.requireCall(grant.roomId, grant.callId);
-		await this.validateAccess(grant, grant.participantIdentity);
 		const participant = await this.currentParticipant(grant.roomId, grant.participantIdentity);
-		const current = await this.member(service.pluginId, grant.callId, grant.roomId, participant);
+		const current = await this.member(service.pluginId, grant.callId, grant.roomId, participant, grant);
 
 		if (!current || current.subjectId !== grant.subjectId) throw pluginDenied();
 
@@ -253,7 +252,7 @@ export class PluginContextService {
 		}
 	}
 
-	private async member(pluginId: string, callId: string, roomId: string, participant: ParticipantInfo) {
+	private async member(pluginId: string, callId: string, roomId: string, participant: ParticipantInfo, original?: RoomMemberAccess) {
 		let metadata;
 
 		try {
@@ -265,7 +264,15 @@ export class PluginContextService {
 		if (metadata.roomId !== roomId || !metadata.permissions.meetingJoin) return null;
 
 		try {
-			await this.validateAccess(metadata, participant.identity);
+			if (original && original.roomId === metadata.roomId && original.memberId === metadata.memberId && original.userId === metadata.userId) {
+				// The same current epochs/revocation record must accept BOTH issuance times.
+				// Validate the older time once; nothing is cached beyond this request.
+				await this.validateAccess({ ...metadata, iat: Math.min(original.iat, metadata.iat) }, participant.identity);
+			} else {
+				if (original) await this.validateAccess(original, participant.identity);
+
+				await this.validateAccess(metadata, participant.identity);
+			}
 		} catch (error) {
 			if (error instanceof OpenViduMeetError && error.statusCode === 403) return null;
 

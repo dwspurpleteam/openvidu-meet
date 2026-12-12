@@ -170,6 +170,14 @@ describe('Quiz host authority', () => {
 		await expect(service.roster(activationId, integration)).rejects.toMatchObject({ statusCode: 404 });
 		expect((await service.lifecycle(activationId, integration)).state).toBe('ACTIVE');
 	});
+	it.each(['original', 'current'])('rejects a stale %s issuance when current access reads are shared within verify', async (stale) => {
+		const launch = await issue();
+		const issued = metadata.iat;
+		metadata.iat = stale === 'original' ? issued + 100 : issued - 100;
+		memberEpoch = stale === 'original' ? issued + 50 : issued - 50;
+		participant.metadata = JSON.stringify(metadata);
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 403 });
+	});
 
 	it('requires the operation scope even with a valid service credential', async () => {
 		const previous=integration.scopes; integration.scopes=['grant.verify'];
