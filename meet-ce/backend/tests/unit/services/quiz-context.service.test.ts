@@ -211,6 +211,14 @@ describe('Quiz host authority', () => {
 			});
 		}
 	);
+	it('rejects a call replaced while current participant facts are being read', async () => {
+		const launch = await issue();
+		jest.spyOn(deps[1], 'getParticipant').mockImplementation(async () => {
+			rooms[0].sid = 'RM_replaced';
+			return participant;
+		});
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 404 });
+	});
 	it('rejects foreign room/activation and anonymous participants, accepts identified personal guests', async () => {
 		await expect(service.launch('other-room', activationId, await signed(metadata))).rejects.toMatchObject({
 			statusCode: 404

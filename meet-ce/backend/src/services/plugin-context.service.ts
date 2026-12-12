@@ -149,12 +149,13 @@ export class PluginContextService {
 		)
 			throw foreignBinding();
 
-		await this.requireCall(grant.roomId, grant.callId);
 		const participant = await this.currentParticipant(grant.roomId, grant.participantIdentity);
 		const current = await this.member(service.pluginId, grant.callId, grant.roomId, participant, grant);
 
 		if (!current || current.subjectId !== grant.subjectId) throw pluginDenied();
 
+		// Check AFTER membership: a replaced room cannot recover its old unique LiveKit SID.
+		// This binds the observed participant to the issued call without a redundant earlier RPC.
 		await this.requireCall(grant.roomId, grant.callId);
 
 		if (grant.expiresAt <= Date.now()) throw invalidGrant();
