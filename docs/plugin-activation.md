@@ -35,32 +35,8 @@ app:
 - **Деактивация.** `POST /internal-api/v1/rooms/{roomId}/plugin-activations/{activationId}/deactivate` принимает `callId`. Meet проверяет роль участника и принадлежность активации текущему звонку, затем передаёт в `POST /v1/activations/{activationId}/deactivate` идентификатор участника как `requestedBy`. Ответ `202` возвращает состояние `STOPPING` или `STOPPED`, если плагин уже остановлен. [OpenAPI Meet](../meet-ce/backend/openapi/plugins/plugin-deactivation.yaml).
 - **Сервер Meet → сервис управления плагинами.** Meet читает `GET /v1/plugins/{pluginId}/versions/{version}/configuration` и закрепляет возвращённый `registryId`. В `POST /v1/activations` отправляются явная версия, серверный `requestedBy` и частичный `initialContext` с идентификаторами участников, ролями и временем входа. Состояние читается через `GET /v1/activations/{activationId}`. Панель опрашивает Meet раз в пять секунд и показывает ошибку синхронизации при недоступности статусов.
 - **Индекс состояния.** Meet хранит в Redis активации, созданные из панели, с ключом по `Room.sid` и TTL 32 дня. Для одного плагина в звонке допускается одна нетерминальная активация. При сетевой ошибке повтор с той же версией отправляет сохранённый запрос с тем же `idempotencyKey`. После `FAILED` или `STOPPED` запуск создаёт новую активацию.
-- **Meet → iframe.** После `ACTIVE` Meet берёт `frontend.url-web` из зафиксированной конфигурации и добавляет или заменяет параметр `callId`. Адрес должен быть абсолютным HTTPS URL без логина и пароля. Браузер присваивает iframe с `sandbox="allow-scripts"` непрозрачный источник, даже если плагин и Meet находятся на одном сервере. Сервер плагина должен разрешить загрузку клиентских ресурсов и запросы API с `Origin: null` через CORS. Плагин посещаемости обращается к своему API без cookie, поэтому по адресу из манифеста должны быть доступны интерфейс и API того же окружения. Заголовки встраивания плагина и CSP страницы Meet должны разрешать iframe. [Оконная механика](floating-windows-and-plugin-integration.md).
+- **Meet → iframe.** После `ACTIVE` Meet берёт `frontend.url-web` из зафиксированной конфигурации и добавляет или заменяет параметр `callId`. Адрес должен быть абсолютным HTTPS URL без логина и пароля. Браузер присваивает iframe с `sandbox="allow-scripts allow-downloads"` непрозрачный источник, даже если плагин и Meet находятся на одном сервере. Сервер плагина должен разрешить загрузку клиентских ресурсов и запросы API с `Origin: null` через CORS. Плагин посещаемости обращается к своему API без cookie, поэтому по адресу из манифеста должны быть доступны интерфейс и API того же окружения. Заголовки встраивания плагина и CSP страницы Meet должны разрешать iframe. [Оконная механика](floating-windows-and-plugin-integration.md).
 
 ## Защищённый контекст v2
 
-Для плагинов, использующих `getLaunchContext()`, задайте `MEET_PLUGIN_INTEGRATION_CONFIG_FILE` — путь к read-only JSON-файлу:
-
-```json
-{
-  "schemaVersion": 1,
-  "plugins": [{
-    "pluginId": "example",
-    "launchEnabled": true,
-    "apiBaseUrl": "https://plugins.example/example/api",
-    "serviceKeyFile": "/run/plugin-secrets/example",
-    "allowedSources": ["172.30.43.2"],
-    "scopes": ["grant.verify", "call.roster.read", "call.lifecycle.read"]
-  }]
-}
-```
-
-Это интеграционная конфигурация, а не каталог версий: Registry/Manager по-прежнему определяют выбранную версию, registry и frontend URL. API destination должен быть каноническим HTTPS URL на origin зарегистрированного frontend. Разные плагины могут использовать разные API prefixes на одном origin. Для каждого плагина нужен отдельный ключ (32 случайных байта, base64url без padding), отдельный файл и только необходимые scopes. Основной API key Meet использовать нельзя. `allowedSources` проверяет реальный TCP peer; forwarded headers не расширяют доступ.
-
-`POST /internal-api/v1/rooms/{roomId}/plugin-activations/{activationId}/launch-context` принимает `{ "schemaVersion": 2 }` и room-member token только от доверенного host. Iframe получает исключительно короткоживущий opaque grant и платформенные facts: plugin/activation/room/call/session/subject, текущую роль и permissions. Бизнес-разрешения определяет плагин. Grant привязан к выбранной версии/registry и API audience; исходный room-member token в iframe не передаётся.
-
-Закрытый namespace `/internal-api/v1/plugin-services/activations/{activationId}/` предоставляет `POST grants/verify`, `GET roster` и `GET lifecycle`. Service authentication использует `Authorization: Bearer <scoped-key>` с проверкой scope и владельца активации через Manager. Roster требует `ACTIVE`; lifecycle допускает собственные `STOPPED` активации после удаления route. Неизвестная активация или ошибка зависимости не означает завершение звонка. Namespace должен быть закрыт на публичном ingress, включая shared/direct обходы; scoped service credential необходимо сохранять до подтверждения завершения связанных звонков.
-
-Secure transport сохраняет MessageChannel, exact source/correlation, expiry и cleanup. Одного `event.source` недостаточно после navigation: host загружает точный зарегистрированный HTML с `redirect:error` и `credentials:omit`, затем устанавливает его в sandboxed `srcdoc` с document proof. Только этот документ может получить grant. Зарегистрированные HTML/scripts являются доверенным кодом; загрузка entry через другой origin требует CORS для Meet, ресурсы opaque iframe — CORS для `Origin:null`. Не добавляйте `allow-same-origin`. Встраивание должны разрешать CSP/X-Frame-Options самого плагина.
-
-Legacy `getLaunchParams()` и Attendance продолжают работать через существующий iframe protocol без secure bootstrap и без новой конфигурации.
+Для `getLaunchContext()` используется generic integration config с отдельным credential/scopes каждого pluginId. [Универсальная интеграция](plugin-integration.md) описывает конфигурацию, HTTP contracts, document proof, grants, roster/lifecycle, безопасность и тесты. Registry/Manager остаются источниками выбранной версии и frontend URL. Legacy `getLaunchParams()` и Attendance не требуют secure bootstrap или новой конфигурации.

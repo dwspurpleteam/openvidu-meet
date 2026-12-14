@@ -1,10 +1,14 @@
-Secure SDK branch artifact from GitHub Packages
+# Закреплённый frontend SDK
 
-Package: @dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0
-Version: 0.1.0-build.22.1
-Source: b03ba796dfff7c99868fb5fd351963de150e954a
-CI: https://github.com/dwspurpleteam/frontend-sdk/actions/runs/48680800272
-SHA256: ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf
+Workspace override и frontend `file:` dependency используют один опубликованный tarball `secure-launch-sdk-0.1.0-build.27.1.tgz`, совпадающий с артефактом Quiz.
 
-Downloaded with authenticated registry access; no credentials included. Workspace override
-and frontend file dependency pin the same artifact for the shared library and application.
+| Поле | Значение |
+|---|---|
+| Пакет | `@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0` |
+| Версия | `0.1.0-build.27.1` |
+| Source | `c05d5f44d7a03be8b3e7bfe707dcab94a580537e` |
+| SHA-256 | `150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9` |
+
+Tarball получен из GitHub Packages; credentials не включены. Старый tarball 22.1 не используется текущими dependencies. При обновлении публикуется новый уникальный artifact и согласованно меняются dependency/lockfile в Meet и Quiz; содержимое под опубликованным номером не заменяется. Hash проверяется `sha256sum` или `Get-FileHash`.
+
+[API и тесты SDK](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md), [host integration](../../../docs/plugin-integration.md).
