@@ -85,7 +85,8 @@ describe('PluginActivationService', () => {
 			activations: [active]
 		});
 		await Promise.resolve();
-		expect(service.windows()).toEqual([{ id: 'plugin:activation-1', activationId: 'activation-1', pluginId: 'attendance', callId: 'RM_one', ...ui }]);
+		expect(service.windows()).toEqual([
+			{ id: 'plugin:activation-1', activationId: 'activation-1', pluginId: 'attendance', callId: 'RM_one', ...ui }]);
 
 		events.get(RoomEvent.Disconnected)?.();
 		expect(service.windows()).toEqual([]);

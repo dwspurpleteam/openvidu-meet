@@ -71,9 +71,15 @@ pluginServiceRouter.use(noStore, (req, res, next) => {
 			.validate(req.headers.authorization, req.socket.remoteAddress);
 		next();
 	} catch (error) {
-		const status = error instanceof OpenViduMeetError && [401, 403].includes(error.statusCode) ? error.statusCode : 503;
+		const status =
+			error instanceof OpenViduMeetError && [401, 403].includes(error.statusCode) ? error.statusCode : 503;
 		res.status(status).json({
-			code: status === 503 ? 'AUTHORITY_UNAVAILABLE' : status === 403 ? 'ACCESS_DENIED' : 'INVALID_SERVICE_CREDENTIAL',
+			code:
+				status === 503
+					? 'AUTHORITY_UNAVAILABLE'
+					: status === 403
+						? 'ACCESS_DENIED'
+						: 'INVALID_SERVICE_CREDENTIAL',
 			requestId: randomUUID()
 		});
 	}

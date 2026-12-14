@@ -46,7 +46,14 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 	const otherCredential = randomBytes(32).toString('base64url');
 	const otherKeyFile = join(secretDirectory, 'other-key');
 	const configFile = join(secretDirectory, 'config');
-	const integration = { pluginId: 'quiz', launchEnabled: true, apiBaseUrl: 'https://plugins.example/api', serviceKeyFile: keyFile, allowedSources: ['127.0.0.1', '::1'], scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[] };
+	const integration = {
+		pluginId: 'quiz',
+		launchEnabled: true,
+		apiBaseUrl: 'https://plugins.example/api',
+		serviceKeyFile: keyFile,
+		allowedSources: ['127.0.0.1', '::1'],
+		scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[]
+	};
 	const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() } as unknown as LoggerService;
 	const env = {
 		config: MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE,
@@ -155,9 +162,21 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		MEET_ENV.LIVEKIT_URL_PRIVATE = MEET_ENV.PLUGIN_MANAGER_URL = url;
 		writeFileSync(keyFile, credential);
 		writeFileSync(otherKeyFile, otherCredential);
-		writeFileSync(configFile, JSON.stringify({ schemaVersion: 1, plugins: [integration,
-			{ ...integration, pluginId: 'probe', apiBaseUrl: 'https://plugins.example/different-prefix', serviceKeyFile: otherKeyFile }
-		] }));
+		writeFileSync(
+			configFile,
+			JSON.stringify({
+				schemaVersion: 1,
+				plugins: [
+					integration,
+					{
+						...integration,
+						pluginId: 'probe',
+						apiBaseUrl: 'https://plugins.example/different-prefix',
+						serviceKeyFile: otherKeyFile
+					}
+				]
+			})
+		);
 		MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE = configFile;
 		livekit = new LiveKitService(logger);
 		redisService = Object.assign(Object.create(RedisService.prototype), {
@@ -172,8 +191,20 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		await redis.set(
 			RedisKeyName.PLUGIN_ACTIVATIONS + 'manager:' + callId,
 			JSON.stringify([
-				{ pluginId: 'quiz', pluginVersion: '1', activationId, registryId: 'local', ui: { url: 'https://plugins.example/ui' } },
-				{ pluginId: 'probe', pluginVersion: '1', activationId: otherActivationId, registryId: 'local', ui: { url: 'https://plugins.example/another-client' } }
+				{
+					pluginId: 'quiz',
+					pluginVersion: '1',
+					activationId,
+					registryId: 'local',
+					ui: { url: 'https://plugins.example/ui' }
+				},
+				{
+					pluginId: 'probe',
+					pluginVersion: '1',
+					activationId: otherActivationId,
+					registryId: 'local',
+					ui: { url: 'https://plugins.example/another-client' }
+				}
 			])
 		);
 		const memberRepo = new RoomMemberRepository(logger),
@@ -221,7 +252,8 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		}).toJwt();
 		const launch = await request(app)
 			.post(`/rooms/${roomId}/plugin-activations/${activationId}/launch-context`)
-			.set('x-room-member-token', 'Bearer ' + token).send({ schemaVersion: 2 });
+			.set('x-room-member-token', 'Bearer ' + token)
+			.send({ schemaVersion: 2 });
 		expect(launch.status).toBe(200);
 		contract('launch', launch.body);
 		const verified = await request(app)
@@ -233,10 +265,12 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		// A second valid service key is authenticated, but owns neither the grant nor activation.
 		const foreignVerify = await request(app)
 			.post(`/quiz/activations/${activationId}/grants/verify`)
-			.set('Authorization', 'Bearer ' + otherCredential).send({ accessToken: launch.body.accessToken });
+			.set('Authorization', 'Bearer ' + otherCredential)
+			.send({ accessToken: launch.body.accessToken });
 		expect(foreignVerify.status).toBe(404);
 		for (const operation of ['roster', 'lifecycle']) {
-			const foreign = await request(app).get(`/quiz/activations/${activationId}/${operation}`)
+			const foreign = await request(app)
+				.get(`/quiz/activations/${activationId}/${operation}`)
 				.set('Authorization', 'Bearer ' + otherCredential);
 			expect(foreign.status).toBe(404);
 			expect(foreign.body.state).toBeUndefined();
@@ -249,16 +283,29 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		expect(keys[0]).not.toContain(launch.body.accessToken);
 		const otherLaunch = await request(app)
 			.post(`/rooms/${roomId}/plugin-activations/${otherActivationId}/launch-context`)
-			.set('x-room-member-token', 'Bearer ' + token).send({ schemaVersion: 2 });
+			.set('x-room-member-token', 'Bearer ' + token)
+			.send({ schemaVersion: 2 });
 		expect(otherLaunch.status).toBe(200);
 		contract('launch', otherLaunch.body);
 		expect(otherLaunch.body.pluginId).toBe('probe');
 		expect(otherLaunch.body.apiBaseUrl).toBe('https://plugins.example/different-prefix');
 		expect(otherLaunch.body.subjectId).not.toBe(launch.body.subjectId);
-		expect((await request(app).post(`/quiz/activations/${otherActivationId}/grants/verify`)
-			.set('Authorization', 'Bearer ' + otherCredential).send({ accessToken: otherLaunch.body.accessToken })).status).toBe(200);
-		expect((await request(app).post(`/quiz/activations/${otherActivationId}/grants/verify`)
-			.set('Authorization', 'Bearer ' + credential).send({ accessToken: otherLaunch.body.accessToken })).status).toBe(404);
+		expect(
+			(
+				await request(app)
+					.post(`/quiz/activations/${otherActivationId}/grants/verify`)
+					.set('Authorization', 'Bearer ' + otherCredential)
+					.send({ accessToken: otherLaunch.body.accessToken })
+			).status
+		).toBe(200);
+		expect(
+			(
+				await request(app)
+					.post(`/quiz/activations/${otherActivationId}/grants/verify`)
+					.set('Authorization', 'Bearer ' + credential)
+					.send({ accessToken: otherLaunch.body.accessToken })
+			).status
+		).toBe(404);
 		contract('roster', await service.roster(activationId, integration));
 		contract('lifecycle', await service.lifecycle(activationId, integration));
 		managerFailure = true;
@@ -328,7 +375,11 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 	it('real scoped credential rejects admin/wrong keys and remains out of responses and logs', async () => {
 		for (const key of ['wrong', MEET_ENV.INITIAL_API_KEY, credential + 'x']) {
 			expect(
-				(await request(app).get(`/quiz/activations/${activationId}/lifecycle`).set('Authorization', 'Bearer ' + key)).status
+				(
+					await request(app)
+						.get(`/quiz/activations/${activationId}/lifecycle`)
+						.set('Authorization', 'Bearer ' + key)
+				).status
 			).toBe(401);
 		}
 		expect(JSON.stringify((logger.error as jest.Mock).mock.calls)).not.toContain(credential);

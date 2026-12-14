@@ -24,8 +24,14 @@ const roomId = 'room-1',
 const permissions = Object.fromEntries(
 	MEET_PERMISSION_KEYS.map((key) => [key, true])
 ) as unknown as MeetRoomMemberPermissions;
-const integration = { pluginId: 'probe', launchEnabled: true, apiBaseUrl: 'https://plugins.example/api',
- serviceKeyFile: 'unused', allowedSources: ['127.0.0.1'], scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[] };
+const integration = {
+	pluginId: 'probe',
+	launchEnabled: true,
+	apiBaseUrl: 'https://plugins.example/api',
+	serviceKeyFile: 'unused',
+	allowedSources: ['127.0.0.1'],
+	scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[]
+};
 const logger = { debug: jest.fn(), error: jest.fn(), warn: jest.fn() } as unknown as LoggerService;
 
 describe('Quiz host authority', () => {
@@ -95,10 +101,16 @@ describe('Quiz host authority', () => {
 			{
 				requireActivePlugin: async (_call: string, id: string) => {
 					if (!active || id !== activationId) throw new OpenViduMeetError('Not Found', 'foreign', 404);
-					return { pluginId: 'probe', pluginVersion: '1', registryId: 'local', ui: { url: 'https://plugins.example/ui' } };
+					return {
+						pluginId: 'probe',
+						pluginVersion: '1',
+						registryId: 'local',
+						ui: { url: 'https://plugins.example/ui' }
+					};
 				},
 				serviceActivation: async (id: string, plugin: string, needsActive: boolean) => {
-					if (id !== activationId || plugin !== 'probe' || (needsActive && !active)) throw new OpenViduMeetError('Not Found', 'foreign', 404);
+					if (id !== activationId || plugin !== 'probe' || (needsActive && !active))
+						throw new OpenViduMeetError('Not Found', 'foreign', 404);
 					return { callId, pluginId: 'probe', pluginVersion: '1', registryId: 'local' };
 				}
 			},
@@ -124,7 +136,8 @@ describe('Quiz host authority', () => {
 			if (key === PluginServiceAuthService)
 				return {
 					validate: (key: unknown) => {
-						if (key !== 'Bearer test-service-key') throw new OpenViduMeetError('Unauthorized', 'wrong', 401);
+						if (key !== 'Bearer test-service-key')
+							throw new OpenViduMeetError('Unauthorized', 'wrong', 401);
 						return integration;
 					}
 				};
@@ -151,7 +164,11 @@ describe('Quiz host authority', () => {
 		expect(launch.runtimeCallId).toBe(callId);
 		expect(launch.session.id).toBe(participant.identity);
 		const verified = await service.verify(launch.accessToken, activationId, integration);
-		expect(verified).toMatchObject({ subjectId: launch.subjectId, platformRole: 'moderator', identity: { identified: true } });
+		expect(verified).toMatchObject({
+			subjectId: launch.subjectId,
+			platformRole: 'moderator',
+			identity: { identified: true }
+		});
 		expect(verified.platformPermissions.meetingJoin).toBe(true);
 		metadata.badge = MeetRoomMemberUIBadge.OTHER;
 		participant.metadata = JSON.stringify(metadata);
@@ -162,38 +179,57 @@ describe('Quiz host authority', () => {
 		).toBeLessThanOrEqual(300_000);
 	});
 	it('isolates valid foreign service principals and preserves stopped lifecycle only for owner', async () => {
-		const launch = await issue(); const foreign = { ...integration, pluginId: 'other' };
-		await expect(service.verify(launch.accessToken, activationId, foreign)).rejects.toMatchObject({ statusCode: 404 });
+		const launch = await issue();
+		const foreign = { ...integration, pluginId: 'other' };
+		await expect(service.verify(launch.accessToken, activationId, foreign)).rejects.toMatchObject({
+			statusCode: 404
+		});
 		await expect(service.roster(activationId, foreign)).rejects.toMatchObject({ statusCode: 404 });
 		await expect(service.lifecycle(activationId, foreign)).rejects.toMatchObject({ statusCode: 404 });
 		active = false;
 		await expect(service.roster(activationId, integration)).rejects.toMatchObject({ statusCode: 404 });
 		expect((await service.lifecycle(activationId, integration)).state).toBe('ACTIVE');
 	});
-	it.each(['original', 'current'])('rejects a stale %s issuance when current access reads are shared within verify', async (stale) => {
-		const launch = await issue();
-		const issued = metadata.iat;
-		metadata.iat = stale === 'original' ? issued + 100 : issued - 100;
-		memberEpoch = stale === 'original' ? issued + 50 : issued - 50;
-		participant.metadata = JSON.stringify(metadata);
-		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 403 });
-	});
+	it.each(['original', 'current'])('rejects a stale %s issuance when current access reads are shared within verify',
+		async (stale) => {
+			const launch = await issue();
+			const issued = metadata.iat;
+			metadata.iat = stale === 'original' ? issued + 100 : issued - 100;
+			memberEpoch = stale === 'original' ? issued + 50 : issued - 50;
+			participant.metadata = JSON.stringify(metadata);
+			await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({
+				statusCode: 403
+			});
+		}
+	);
 
 	it('requires the operation scope even with a valid service credential', async () => {
-		const previous=integration.scopes; integration.scopes=['grant.verify'];
+		const previous = integration.scopes;
+		integration.scopes = ['grant.verify'];
 		try {
-			const response=await request(app()).get(`/quiz/activations/${activationId}/roster`).set('Authorization','Bearer test-service-key');
-			expect(response.status).toBe(403); expect(response.body.code).toBe('SCOPE_DENIED');
-		} finally { integration.scopes=previous; }
+			const response = await request(app())
+				.get(`/quiz/activations/${activationId}/roster`)
+				.set('Authorization','Bearer test-service-key');
+			expect(response.status).toBe(403);
+			expect(response.body.code).toBe('SCOPE_DENIED');
+		} finally {
+			integration.scopes = previous;
+		}
 	});
 
 	it('rejects unknown, expired and foreign grants', async () => {
-		await expect(service.verify('a'.repeat(43), activationId, integration)).rejects.toMatchObject({ statusCode: 401 });
+		await expect(service.verify('a'.repeat(43), activationId, integration)).rejects.toMatchObject({
+			statusCode: 401
+		});
 		const launch = await issue();
-		await expect(service.verify(launch.accessToken, otherActivation, integration)).rejects.toMatchObject({ statusCode: 404 });
+		await expect(service.verify(launch.accessToken, otherActivation, integration)).rejects.toMatchObject({
+			statusCode: 404
+		});
 		const [key, value] = [...stored][0];
 		stored.set(key, JSON.stringify({ ...JSON.parse(value), expiresAt: 1 }));
-		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 401 });
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({
+			statusCode: 401
+		});
 	});
 	it.each(['revocation', 'room permissions', 'member permissions', 'user role', 'membership', 'activation', 'call'])(
 		'rechecks %s on every verify',
@@ -217,7 +253,9 @@ describe('Quiz host authority', () => {
 			rooms[0].sid = 'RM_replaced';
 			return participant;
 		});
-		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 404 });
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({
+			statusCode: 404
+		});
 	});
 	it('rejects foreign room/activation and anonymous participants, accepts identified personal guests', async () => {
 		await expect(service.launch('other-room', activationId, await signed(metadata))).rejects.toMatchObject({
@@ -269,7 +307,11 @@ describe('Quiz host authority', () => {
 		rooms = [new Room({ sid: 'RM_new', name: roomId })];
 		expect(await service.lifecycle(activationId, integration)).toMatchObject({ state: 'ENDED' });
 		rooms = [];
-		expect(await service.lifecycle(activationId, integration)).toMatchObject({ state: 'ENDED', roomId: null, endedAt: null });
+		expect(await service.lifecycle(activationId, integration)).toMatchObject({
+			state: 'ENDED',
+			roomId: null,
+			endedAt: null
+		});
 		expect(await service.lifecycle(activationId, integration)).toMatchObject({ state: 'ENDED', roomId: null });
 		unavailable = true;
 		await expect(service.lifecycle(activationId, integration)).rejects.toThrow();
@@ -278,11 +320,15 @@ describe('Quiz host authority', () => {
 		const launch = await issue();
 		metadata.permissions.meetingJoin = false;
 		participant.metadata = JSON.stringify(metadata);
-		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 403 });
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({
+			statusCode: 403
+		});
 		metadata.permissions.meetingJoin = true;
 		metadata.userId = 'another';
 		participant.metadata = JSON.stringify(metadata);
-		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 403 });
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({
+			statusCode: 403
+		});
 		deps[4] = {
 			reserve: async () => {
 				throw new Error('mongo unavailable');

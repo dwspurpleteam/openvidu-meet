@@ -73,7 +73,10 @@ const createApp = () => {
 
 	// Also cover errors raised by the body parser before the plugin routers run.
 	app.use((req: Request, res: Response, next) => {
-		if (req.path.includes('/internal-api/v1/plugin-services/') || /\/plugin-activations\/[^/]+\/launch-context$/.test(req.path)) {
+		if (
+			req.path.includes('/internal-api/v1/plugin-services/') ||
+			/\/plugin-activations\/[^/]+\/launch-context$/.test(req.path)
+		) {
 			res.set('Cache-Control', 'no-store');
 		}
 
