@@ -1,7 +1,6 @@
 name: Backend Integration Tests
 on:
   push:
-    branches: [main]
     paths: &backend-integration-test-paths
       - 'meet-ce/backend/src/**'
       - 'meet-ce/backend/package.json'
@@ -33,12 +32,10 @@ on:
         description: 'AWS EC2 market type'
         default: 'spot'
 
-# Only auto-cancel superseded PR/branch runs. Never cancel on main, nor on
-# workflow_dispatch runs (event_name guard) so AWS/recording runs that spin up
-# EC2 runners always reach their stop-runner cleanup job and don't orphan instances.
+# Manual runs always reach the EC2 runner cleanup job.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -206,7 +203,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - name: Diff against the base branch
+      - name: Diff against the parent commit
         id: diff
         run: |
           files=$(git diff --name-only HEAD^1 HEAD)

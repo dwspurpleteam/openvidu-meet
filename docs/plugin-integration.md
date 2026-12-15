@@ -2,7 +2,7 @@
 
 Meet предоставляет проверенные платформенные факты и доступ только к собственным активациям плагина. Он не определяет бизнес-разрешения плагина. Для нового pluginId, использующего имеющиеся возможности, достаточно регистрации, конфигурации и отдельного credential; изменения исходников платформы не требуются.
 
-Каталог и активация: [plugin-ui-integration.md](plugin-ui-integration.md), [plugin-activation.md](plugin-activation.md); окна: [floating-windows-and-plugin-integration.md](floating-windows-and-plugin-integration.md); браузерный API: [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md).
+Каталог и активация: [plugin-ui-integration.md](plugin-ui-integration.md), [plugin-activation.md](plugin-activation.md); окна: [floating-windows-and-plugin-integration.md](floating-windows-and-plugin-integration.md); браузерный API: [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/HEAD/README.md).
 
 ## Ответственность и доверие
 
@@ -34,7 +34,7 @@ Registry/Manager определяют pluginId, выбранные version/regis
 
 ## HTTP contracts
 
-Пути относительны существующему base path Meet (в deployment — `/meet`). Формы запросов/ответов: [host.schema.json](https://github.com/dwspurpleteam/plugins/blob/feature/42/plugin-quiz-backend/plugin-quiz/contracts/v1/host.schema.json), [host.openapi.json](https://github.com/dwspurpleteam/plugins/blob/feature/42/plugin-quiz-backend/plugin-quiz/contracts/v1/host.openapi.json). Каталог `v1` не меняет secure `schemaVersion:2`; control/business contracts версионируются отдельно.
+Пути относительны существующему base path Meet (в deployment — `/meet`). Формы запросов/ответов: [host.schema.json](https://github.com/dwspurpleteam/plugins/blob/HEAD/plugin-quiz/contracts/v1/host.schema.json), [host.openapi.json](https://github.com/dwspurpleteam/plugins/blob/HEAD/plugin-quiz/contracts/v1/host.openapi.json). Каталог `v1` не меняет secure `schemaVersion:2`; control/business contracts версионируются отдельно.
 
 | Method / path | Authentication / authorization | Данные |
 |---|---|---|
@@ -102,4 +102,4 @@ Integration env `QUIZ_TEST_MONGO_URI` и `QUIZ_TEST_REDIS_URL` должны ук
 
 Для source `3f918195cabedca9ed178c34b5d305edadae1784` подтверждены успешные [host backend CI](https://github.com/dwspurpleteam/openvidu-meet/actions/runs/49016325033), [host frontend CI](https://github.com/dwspurpleteam/openvidu-meet/actions/runs/49016325148), [backend integration](https://github.com/dwspurpleteam/openvidu-meet/actions/runs/49016330437), [frontend E2E](https://github.com/dwspurpleteam/openvidu-meet/actions/runs/49016330507). Широкий frontend run: 413 passed, 3 skipped, 2 прошли после retry; эти общие тесты не следует выдавать за отдельное покрытие плагинов.
 
-Реальная связка Manager/Registry/LiveKit/StreamAPI с минимальным вторым pluginId проверена [полным Quiz harness](https://github.com/dwspurpleteam/plugins/blob/feature/42/plugin-quiz-backend/plugin-quiz/docs/testing.md): same-origin prefixes, refresh, foreign grants/activation, missing scope и current role revocation. Там же подтверждён targeted Attendance regression без изменения его SDK. Это не означает настоящие peers в unit suite. Line/branch coverage не измерялись; production rollout/firewall не проверялись CI. Инфраструктурные требования: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md).
+Реальная связка Manager/Registry/LiveKit/StreamAPI с минимальным вторым pluginId проверена [полным Quiz harness](https://github.com/dwspurpleteam/plugins/blob/HEAD/plugin-quiz/docs/testing.md): same-origin prefixes, refresh, foreign grants/activation, missing scope и current role revocation. Там же подтверждён targeted Attendance regression без изменения его SDK. Это не означает настоящие peers в unit suite. Покрытие строк и условий не измерялись; production rollout/firewall не проверялись CI. Инфраструктурные требования: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).

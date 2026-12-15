@@ -1,7 +1,6 @@
 name: Quiz Host Frontend
 on:
   push:
-    branches: [feature/42/quiz-host-backend]
   workflow_dispatch:
 permissions:
   contents: read

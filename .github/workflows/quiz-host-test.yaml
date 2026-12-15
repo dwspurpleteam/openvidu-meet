@@ -1,7 +1,6 @@
 name: Quiz Host Backend
 on:
   push:
-    branches: [feature/42/quiz-host-backend]
   pull_request:
     paths:
       - 'meet-ce/backend/**'
