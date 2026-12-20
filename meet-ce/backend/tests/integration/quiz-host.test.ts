@@ -48,8 +48,6 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 	const configFile = join(secretDirectory, 'config');
 	const integration = {
 		pluginId: 'quiz',
-		launchEnabled: true,
-		apiBaseUrl: 'https://plugins.example/api',
 		serviceKeyFile: keyFile,
 		allowedSources: ['127.0.0.1', '::1'],
 		scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[]
@@ -171,7 +169,6 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 					{
 						...integration,
 						pluginId: 'probe',
-						apiBaseUrl: 'https://plugins.example/different-prefix',
 						serviceKeyFile: otherKeyFile
 					}
 				]
@@ -203,7 +200,7 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 					pluginVersion: '1',
 					activationId: otherActivationId,
 					registryId: 'local',
-					ui: { url: 'https://plugins.example/another-client' }
+					ui: { url: 'https://plugins.example/another-client/' }
 				}
 			])
 		);
@@ -288,7 +285,7 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		expect(otherLaunch.status).toBe(200);
 		contract('launch', otherLaunch.body);
 		expect(otherLaunch.body.pluginId).toBe('probe');
-		expect(otherLaunch.body.apiBaseUrl).toBe('https://plugins.example/different-prefix');
+		expect(otherLaunch.body.apiBaseUrl).toBe('https://plugins.example/another-client/api/v1');
 		expect(otherLaunch.body.subjectId).not.toBe(launch.body.subjectId);
 		expect(
 			(

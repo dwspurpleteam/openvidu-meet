@@ -6,31 +6,9 @@ import { z } from 'zod';
 import { MEET_ENV } from '../environment.js';
 import { OpenViduMeetError } from '../models/error.model.js';
 
-const apiUrl = z
-	.string()
-	.max(2048)
-	.refine((value) => {
-		try {
-			const url = new URL(value);
-			return (
-				url.protocol === 'https:' &&
-				!url.username &&
-				!url.password &&
-				!url.search &&
-				!url.hash &&
-				url.href === value &&
-				!value.endsWith('/') &&
-				!/[\\%\s]/.test(value)
-			);
-		} catch {
-			return false;
-		}
-	});
 const integration = z
 	.object({
 		pluginId: z.string().min(1).max(256),
-		launchEnabled: z.boolean(),
-		apiBaseUrl: apiUrl,
 		serviceKeyFile: z.string().min(1),
 		allowedSources: z.array(z.string().refine((ip) => !!isIP(ip))).min(1),
 		scopes: z.array(z.enum(['grant.verify', 'call.roster.read', 'call.lifecycle.read']))

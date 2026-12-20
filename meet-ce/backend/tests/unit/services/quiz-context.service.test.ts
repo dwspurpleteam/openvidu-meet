@@ -26,8 +26,6 @@ const permissions = Object.fromEntries(
 ) as unknown as MeetRoomMemberPermissions;
 const integration = {
 	pluginId: 'probe',
-	launchEnabled: true,
-	apiBaseUrl: 'https://plugins.example/api',
 	serviceKeyFile: 'unused',
 	allowedSources: ['127.0.0.1'],
 	scopes: ['grant.verify', 'call.roster.read', 'call.lifecycle.read'] as ('grant.verify' | 'call.roster.read' | 'call.lifecycle.read')[]
@@ -41,6 +39,7 @@ describe('Quiz host authority', () => {
 	let participant: ParticipantInfo;
 	let rooms: Room[];
 	let stored: Map<string, string>;
+	let frontend: string;
 	let revoked: boolean, missing: boolean, unavailable: boolean, active: boolean;
 	let roomEpoch: number, memberEpoch: number, userEpoch: number;
 	let members: ParticipantInfo[];
@@ -49,6 +48,7 @@ describe('Quiz host authority', () => {
 	beforeEach(() => {
 		revoked = missing = unavailable = false;
 		active = true;
+		frontend = 'https://plugins.example/apps/probe/?theme=dark#panel';
 		roomEpoch = memberEpoch = userEpoch = 0;
 		version = 0;
 		metadata = {
@@ -105,7 +105,7 @@ describe('Quiz host authority', () => {
 						pluginId: 'probe',
 						pluginVersion: '1',
 						registryId: 'local',
-						ui: { url: 'https://plugins.example/ui' }
+						ui: { url: frontend }
 					};
 				},
 				serviceActivation: async (id: string, plugin: string, needsActive: boolean) => {
@@ -155,6 +155,21 @@ describe('Quiz host authority', () => {
 		}).toJwt();
 	const app = () => express().use(express.json()).use('/rooms', pluginLaunchRouter).use('/quiz', pluginServiceRouter);
 	const issue = async () => service.launch(roomId, activationId, await signed(metadata));
+
+	it('binds the API to the registered frontend directory and rejects a changed destination', async () => {
+		const launch = await issue();
+		expect(launch.apiBaseUrl).toBe('https://plugins.example/apps/probe/api/v1');
+		frontend = 'https://plugins.example/other/';
+		await expect(service.verify(launch.accessToken, activationId, integration)).rejects.toMatchObject({ statusCode: 404 });
+	});
+
+	it.each(['http://plugins.example/', 'https://user@plugins.example/', 'https://plugins.example/a/../b/'])(
+		'rejects unsafe registry URL %s',
+		async (url) => {
+			frontend = url;
+			await expect(issue()).rejects.toThrow('unavailable');
+		}
+	);
 
 	it('issues 256 bit grant, caps session TTL, stores only hash/context, verifies current permissions', async () => {
 		const launch = await issue();

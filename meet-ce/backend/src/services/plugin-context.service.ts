@@ -42,6 +42,30 @@ const invalidGrant = () => new OpenViduMeetError('Unauthorized', 'Invalid or exp
 const foreignBinding = () => new OpenViduMeetError('Not Found', 'Plugin call binding not found', 404);
 const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
 
+// Resolve from the version selected at activation. Never use a browser-supplied URL.
+function registeredApi(ui: { url: string } | null): string {
+	try {
+		if (!ui) throw pluginUnavailable();
+
+		const entry = new URL(ui.url);
+		const api = new URL('api/v1', entry);
+
+		if (
+			entry.protocol !== 'https:' ||
+			entry.username ||
+			entry.password ||
+			entry.href !== ui.url ||
+			api.href.length > 2048 ||
+			/[\\%\s]/.test(api.href)
+		)
+			throw pluginUnavailable();
+
+		return api.href;
+	} catch {
+		throw pluginUnavailable();
+	}
+}
+
 @injectable()
 export class PluginContextService {
 	constructor(
@@ -74,12 +98,9 @@ export class PluginContextService {
 		const registration = await this.activations.requireActivePlugin(room.sid, activationId);
 		const integration = this.services.get(registration.pluginId);
 
-		if (
-			!integration.launchEnabled ||
-			!registration.ui ||
-			new URL(integration.apiBaseUrl).origin !== new URL(registration.ui.url).origin
-		)
-			throw pluginUnavailable();
+		if (!integration.scopes.includes('grant.verify')) throw pluginDenied();
+
+		const apiBaseUrl = registeredApi(registration.ui);
 
 		const participant = await this.currentParticipant(roomId, claims.sub);
 		const current = await this.member(registration.pluginId, room.sid, roomId, participant);
@@ -96,7 +117,7 @@ export class PluginContextService {
 			pluginId: registration.pluginId,
 			pluginVersion: registration.pluginVersion,
 			registryId: registration.registryId,
-			audience: integration.apiBaseUrl,
+			audience: apiBaseUrl,
 			roomId,
 			callId: room.sid,
 			activationId,
@@ -123,7 +144,7 @@ export class PluginContextService {
 			roomId,
 			runtimeCallId: room.sid,
 			...current,
-			apiBaseUrl: integration.apiBaseUrl,
+			apiBaseUrl,
 			accessToken,
 			expiresAt: new Date(expiresAt).toISOString()
 		};
@@ -140,14 +161,11 @@ export class PluginContextService {
 
 		if (grant.activationId !== activationId || grant.pluginId !== service.pluginId) throw foreignBinding();
 
-		const integration = this.services.get(service.pluginId);
-
-		if (!integration.launchEnabled || integration.apiBaseUrl !== grant.audience) throw foreignBinding();
-
-		const activation = await this.activations.serviceActivation(activationId, service.pluginId, true);
+		const activation = await this.activations.requireActivePlugin(grant.callId, activationId);
 
 		if (
-			activation.callId !== grant.callId ||
+			activation.pluginId !== grant.pluginId ||
+			registeredApi(activation.ui) !== grant.audience ||
 			activation.pluginVersion !== grant.pluginVersion ||
 			activation.registryId !== grant.registryId
 		)

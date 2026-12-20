@@ -74,7 +74,7 @@ describe('PluginIframeWindowComponent', () => {
 			close: jasmine.createSpy('close')
 		} as unknown as MessagePort;
 		const request = {
-			type:'PluginGetLaunchContext',
+			type:'PluginGetLaunchParams',
 			schemaVersion: 2,
 			activationId,
 			requestId:'b'.repeat(43),
@@ -125,7 +125,7 @@ describe('PluginIframeWindowComponent', () => {
 			source: frame,
 			ports: [port],
 			data: {
-				type:'PluginGetLaunchContext',
+				type:'PluginGetLaunchParams',
 				schemaVersion: 2,
 				activationId,
 				requestId:'b'.repeat(43),
@@ -137,9 +137,9 @@ describe('PluginIframeWindowComponent', () => {
 	});
 
 	it('delivers grant only through the transferred port of the bound opaque iframe', async () => {
-		room.set({ name: 'room', localParticipant: { identity: 'session' }, getSid: async () => 'RM_call' });
+		room.set({ name: 'room', metadata: JSON.stringify({roomOptions:{roomName:'Call'}}), localParticipant: { identity: 'session' }, getSid: async () => 'RM_call' });
 		participant.set({ identity: 'session', name: 'Alice' });
-		token.set('parent-secret');
+		token.set(tokenFor({ roomId: 'room', userId: 'alice' }));
 		const { fixture, frame, send } = setup();
 		const activationId = '799f032c-0260-4b80-b9ad-7b05ab39a2cb';
 		fixture.componentRef.setInput('plugin', {
@@ -182,7 +182,7 @@ describe('PluginIframeWindowComponent', () => {
 			source: frame,
 			ports: [port],
 			data: {
-				type: 'PluginGetLaunchContext',
+				type: 'PluginGetLaunchParams',
 				schemaVersion: 2,
 				documentNonce: 'z'.repeat(43),
 				activationId,
@@ -198,7 +198,7 @@ describe('PluginIframeWindowComponent', () => {
 		expect(post).not.toHaveBeenCalled();
 		await fixture.componentInstance.onMessage(event as unknown as MessageEvent);
 		expect(port.postMessage).toHaveBeenCalledWith(
-			jasmine.objectContaining({ type: 'PluginGetLaunchContextResult', data })
+			jasmine.objectContaining({ type: 'PluginGetLaunchParamsResult', data: { ...data, call: { id: 'RM_call', name: 'Call' }, user: { id: 'alice', displayName: 'Alice', isGuest: false } } })
 		);
 		expect(send).not.toHaveBeenCalled();
 		expect(port.close).toHaveBeenCalled();
@@ -213,6 +213,15 @@ describe('PluginIframeWindowComponent', () => {
 		expect(port.postMessage).toHaveBeenCalledTimes(1);
 	});
 
+	function basicRequest(source: Window) {
+		const send = jasmine.createSpy('reply');
+		const event = {
+			source, origin: 'null', ports: [{ postMessage: send, close: jasmine.createSpy('close') }],
+			data: { type: 'PluginGetLaunchParams', schemaVersion: 2, requestId: 'b'.repeat(43), nonce: 'c'.repeat(43) }
+		};
+		return { event, send };
+	}
+
 	it('returns the call sid and current user only to the plugin window', async () => {
 		room.set({
 			name: 'room',
@@ -222,22 +231,22 @@ describe('PluginIframeWindowComponent', () => {
 		});
 		participant.set({ identity: 'session', name: 'Alice' });
 		token.set(tokenFor({ roomId: 'room', userId: 'alice' }));
-		const { fixture, frame, send } = setup();
-		const data = { type: 'PluginGetLaunchParams', requestId: 'request' };
-		await fixture.componentInstance.onMessage({ source: window, data } as unknown as MessageEvent);
+		const { fixture, frame } = setup();
+		const { event, send } = basicRequest(frame);
+
+		await fixture.componentInstance.onMessage({ ...event, source: window } as unknown as MessageEvent);
 		expect(send).not.toHaveBeenCalled();
-		await fixture.componentInstance.onMessage({ source: frame, data } as unknown as MessageEvent);
+		await fixture.componentInstance.onMessage(event as unknown as MessageEvent);
 		expect(send.calls.mostRecent().args as unknown[]).toEqual([
 			{
 				type: 'PluginGetLaunchParamsResult',
-				requestId: 'request',
+				schemaVersion: 2, requestId: 'b'.repeat(43), nonce: 'c'.repeat(43),
 				data: {
 					call: { id: 'RM_call', name: 'Call' },
 					user: { id: 'alice', displayName: 'Alice', isGuest: false },
 					session: { id: 'session' }
 				}
-			},
-			'*'
+			}
 		]);
 	});
 
@@ -250,31 +259,25 @@ describe('PluginIframeWindowComponent', () => {
 		});
 		participant.set({ identity: 'session', name: 'Guest' });
 		token.set(tokenFor({ roomId: 'room' }));
-		const { fixture, frame, send } = setup();
-		await fixture.componentInstance.onMessage({
-			source: frame,
-			data: { type: 'PluginGetLaunchParams', requestId: 'request' }
-		} as unknown as MessageEvent);
+		const { fixture, frame } = setup();
+		const { event, send } = basicRequest(frame);
+		await fixture.componentInstance.onMessage(event as unknown as MessageEvent);
 		expect(send.calls.mostRecent().args as unknown[]).toEqual([
 			jasmine.objectContaining({
 				data: jasmine.objectContaining({ user: { id: 'session', displayName: 'Guest', isGuest: true } })
-			}),
-			'*'
+			})
 		]);
 	});
 
 	it('reports unavailable context instead of returning incomplete data', async () => {
-		const { fixture, frame, send } = setup();
-		await fixture.componentInstance.onMessage({
-			source: frame,
-			data: { type: 'PluginGetLaunchParams', requestId: 'request' }
-		} as unknown as MessageEvent);
+		const { fixture, frame } = setup();
+		const { event, send } = basicRequest(frame);
+		await fixture.componentInstance.onMessage(event as unknown as MessageEvent);
 		expect(send.calls.mostRecent().args as unknown[]).toEqual([
 			jasmine.objectContaining({
 				type: 'PluginGetLaunchParamsError',
-				error: jasmine.objectContaining({ code: 'LAUNCH_CONTEXT_NOT_READY' })
-			}),
-			'*'
+				error: jasmine.objectContaining({ code: 'CONTEXT_NOT_READY' })
+			})
 		]);
 	});
 
@@ -291,20 +294,13 @@ describe('PluginIframeWindowComponent', () => {
 		});
 		participant.set({ identity: 'session', name: 'Alice' });
 		token.set(tokenFor({ roomId: 'room', userId: 'alice' }));
-		const { fixture, frame, send } = setup();
-		const pending = fixture.componentInstance.onMessage({
-			source: frame,
-			data: { type: 'PluginGetLaunchParams', requestId: 'request' }
-		} as unknown as MessageEvent);
+		const { fixture, frame } = setup();
+		const { event, send } = basicRequest(frame);
+		const pending = fixture.componentInstance.onMessage(event as unknown as MessageEvent);
 		room.set(undefined);
 		resolveSid('RM_call');
 		await pending;
-		expect(send.calls.mostRecent().args as unknown[]).toEqual([
-			jasmine.objectContaining({
-				type: 'PluginGetLaunchParamsError'
-			}),
-			'*'
-		]);
+		expect(send).not.toHaveBeenCalled();
 	});
 	it('allows report downloads while preserving iframe isolation', () => {
 		const fixture = TestBed.createComponent(PluginIframeWindowComponent);

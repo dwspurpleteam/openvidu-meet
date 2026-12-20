@@ -73,7 +73,7 @@ clearAllViewState()
 
 Meet проверяет URL на сервере и в клиенте перед передачей Angular. Интерфейс открывается по HTTPS в iframe с `sandbox="allow-scripts allow-downloads"`. Браузер присваивает ему непрозрачный источник и запрещает доступ к камере, микрофону, захвату экрана и геолокации. Для модульных скриптов и запросов API плагин должен поддерживать CORS для `Origin: null`. Встраивание также зависит от заголовков ответа плагина и CSP страницы, которая его встраивает.
 
-Защищённый context v2 и legacy обмен уже реализованы. Document proof, MessageChannel, exact source/correlation, navigation guards и cleanup описаны в [универсальной интеграции](plugin-integration.md). Один `event.source` и `origin:null` не удостоверяют документ после navigation; зарегистрированный entry загружается без redirects и устанавливается в sandboxed srcdoc.
+Базовый и расширенный запуск используют единый протокол v2. Document proof, MessageChannel, exact source/correlation, navigation guards и cleanup описаны в [универсальной интеграции](plugin-integration.md). Один `event.source` и `origin:null` не удостоверяют документ после navigation; зарегистрированный entry загружается без redirects и устанавливается в sandboxed srcdoc.
 
 ## Инварианты при дальнейших изменениях
 

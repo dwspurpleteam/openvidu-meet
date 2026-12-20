@@ -1,7 +1,3 @@
-﻿# Frontend SDK
+# Frontend SDK
 
-The workspace override and frontend dependency use the same shared SDK archive. The actual file is specified in package.json and the lockfile. The archive comes from GitHub Packages and contains no credentials.
-
-When upgrading the SDK, update the dependency and lockfile together. Published package versions are immutable.
-
-[SDK API and tests](https://github.com/dwspurpleteam/frontend-sdk/blob/HEAD/README.md), [host integration](../../../docs/plugin-integration.md).
+Meet, Quiz and Attendance use the same local package built from [frontend-sdk e41a95a](https://github.com/dwspurpleteam/frontend-sdk/commit/e41a95a). Run `npm ci`, `npm test` and `npm pack ./dist` in the SDK checkout. Copy the resulting archive as `plugin-frontend-sdk-0.2.0.tgz` and update package manifests and lockfiles together. See [host integration](../../../docs/plugin-integration.md).

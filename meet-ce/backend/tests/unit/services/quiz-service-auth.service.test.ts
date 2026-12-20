@@ -21,8 +21,6 @@ function configure(patch: object = {}) {
 			plugins: [
 				{
 					pluginId: 'probe',
-					launchEnabled: true,
-					apiBaseUrl: 'https://plugins.example/probe/api',
 					serviceKeyFile: keyFile,
 					allowedSources: ['127.0.0.1'],
 					scopes: ['grant.verify'],
@@ -47,10 +45,8 @@ describe('per-plugin service credential', () => {
 			{ serviceKeyFile: join(directory, 'missing') },
 			{ allowedSources: [] },
 			{ allowedSources: ['0.0.0.0/0'] },
-			{ apiBaseUrl: 'http://plugins.example/api' },
-			{ apiBaseUrl: 'https://user@plugins.example/api' },
-			{ apiBaseUrl: 'https://plugins.example/a/../api' },
-			{ apiBaseUrl: 'https://plugins.example/api?key=value' },
+			{ apiBaseUrl: 'https://plugins.example/api' },
+			{ launchEnabled: true },
 			{ scopes: ['admin'] }
 		]) {
 			configure(patch);

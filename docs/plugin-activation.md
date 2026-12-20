@@ -39,4 +39,4 @@ app:
 
 ## Защищённый контекст v2
 
-Для `getLaunchContext()` используется generic integration config с отдельным credential/scopes каждого pluginId. [Универсальная интеграция](plugin-integration.md) описывает конфигурацию, HTTP contracts, document proof, grants, roster/lifecycle, безопасность и тесты. Registry/Manager остаются источниками выбранной версии и frontend URL. Legacy `getLaunchParams()` и Attendance не требуют secure bootstrap или новой конфигурации.
+Для расширенного getLaunchParams() Meet использует сервисную политику доступа по pluginId. [Интеграция](plugin-integration.md) описывает проверку документа и полномочий. Registry и Manager задают версию и URL. Attendance использует базовый режим того же MessageChannel v2 без выдачи токена.

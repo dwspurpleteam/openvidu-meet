@@ -19,8 +19,6 @@ Registry/Manager определяют pluginId, выбранные version/regis
   "schemaVersion": 1,
   "plugins": [{
     "pluginId": "example",
-    "launchEnabled": true,
-    "apiBaseUrl": "https://meet.example.org/apps/example/api/v1",
     "serviceKeyFile": "/run/plugin-secrets/example-key",
     "allowedSources": ["172.30.43.2"],
     "scopes": ["grant.verify", "call.roster.read", "call.lifecycle.read"]
@@ -30,7 +28,7 @@ Registry/Manager определяют pluginId, выбранные version/regis
 
 На pluginId — один отдельный service credential: 32 случайных байта base64url без padding (43 символа), отличный от admin key и credentials других плагинов. Сравнение digest constant time; дубликаты/невалидная конфигурация отклоняются. `allowedSources` — **точные literal IPv4/IPv6, не CIDR**; проверяется TCP peer с нормализацией IPv4-mapped IPv6, а не forwarded headers. Выдавать только нужные scopes.
 
-`apiBaseUrl` — канонический HTTPS URL на origin зарегистрированного frontend: без userinfo/query/fragment, завершающего `/`, backslash, percent escapes или whitespace. Browser request не задаёт destination. Config не копирует manifests/версии Registry, не является каталогом и не поддерживает hot reload. `launchEnabled:false` запрещает новые secure launches; lifecycle credential сохраняют до подтверждённого конца собственных звонков. Приватный TLS/source ACL и public deny обязательны дополнительно к bearer credential.
+Meet получает адрес из сохранённого для активации frontend.url-web выбранной версии Registry. Например, для https://meet.example.org/apps/example/ адрес API равен https://meet.example.org/apps/example/api/v1. Путь api/v1 разрешается относительно каталога страницы средствами URL. Для каталога в манифесте нужен завершающий слеш. В ответе apiBaseUrl не содержит завершающего слеша. При проверке токена Meet сверяет адрес повторно. Для выдачи необходимы ACTIVE и право grant.verify. Удалите старые поля launchEnabled и apiBaseUrl из конфигурации перед обновлением. Сервисные ключи, scopes и ограничения источника остаются политикой доступа Meet. Секрет активации Manager разрешает операции StreamAPI и не даёт прав на API Meet.
 
 ## HTTP contracts
 
@@ -62,7 +60,7 @@ sequenceDiagram
     participant UI as Plugin iframe
     participant H as Meet frontend
     participant B as Meet backend
-    UI->>H: PluginGetLaunchContext + MessagePort
+    UI->>H: PluginGetLaunchParams + activationId + MessagePort
     H->>H: source / document proof / registration / generation
     H->>B: launch-context + room-member token
     B->>B: current access / activation / SID / destination; Redis grant
@@ -78,11 +76,11 @@ Host загружает **точный зарегистрированный HTML
 
 Запрос/ответ v2 коррелируются по независимым random requestId/nonce, version и activation. Свежий MessageChannel на запрос, exact parent HTTPS targetOrigin; credentials не отправляются wildcard reply. Guards по activation/call/session/token/generation и cleanup отменяют stale async operations при navigation/закрытии/смене контекста. SDK ограничивает 32 pending requests и default timeout 5 с. Refresh выдаёт свежий grant при неизменных plugin/activation/room/call/session/subject/destination; role/permissions могут меняться.
 
-Legacy `getLaunchParams()` и обычная загрузка iframe существующих плагинов совместимы; legacy wildcard payload не является авторизационным доказательством. Secure v1 не поддерживается; negotiation/migration layers нет.
+Оба режима используют [getLaunchParams v2](https://github.com/dwspurpleteam/specs/blob/feature/42/secure-launch-spec/specs/plugin-frontend-sdk/launch-v2.md). Базовый запрос без activationId получает через порт только call, user и session, без загрузки srcdoc и обращения к backend. Расширенный запрос добавляет к ним поля SecureLaunchContext. Обновляйте Meet, Attendance и Quiz вместе. Старые ответы через window удалены.
 
 ## Тестирование
 
-Backend Jest/Ajv integration использует настоящие Redis 7 и MongoDB 8, но Manager/LiveKit peers — fixtures. Покрыты schemas, credentials/scopes, grant/plugin/activation/SID isolation, downgrade/revocation, STOPPED lifecycle/route cleanup, stop-before-activate, dependency errors без ложного ENDED и destination validation. Angular/Karma/ChromeHeadless tests проверяют iframe navigation/reload, sibling spoof, exact source, stale async cleanup и legacy scenarios.
+Backend Jest/Ajv integration использует настоящие Redis 7 и MongoDB 8, но Manager/LiveKit peers — fixtures. Покрыты schemas, credentials/scopes, grant/plugin/activation/SID isolation, downgrade/revocation, STOPPED lifecycle/route cleanup, stop-before-activate, dependency errors без ложного ENDED и destination validation. Angular/Karma/ChromeHeadless tests проверяют iframe navigation/reload, sibling spoof, exact source, stale async cleanup и базовый запуск.
 
 ```sh
 pnpm install --frozen-lockfile

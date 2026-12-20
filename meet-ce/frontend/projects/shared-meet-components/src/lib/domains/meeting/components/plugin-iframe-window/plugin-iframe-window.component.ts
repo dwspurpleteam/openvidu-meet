@@ -176,7 +176,12 @@ export class PluginIframeWindowComponent implements OnDestroy {
 		this.resetSecureRequests();
 	}
 
-	private async secureLaunch(event: MessageEvent, frame: Window): Promise<void> {
+	@HostListener('window:message', ['$event'])
+	async onMessage(event: MessageEvent): Promise<void> {
+		const frame = this.frame()?.nativeElement.contentWindow;
+
+		if (!frame || event.source !== frame || event.data?.type !== 'PluginGetLaunchParams') return;
+
 		// The template has no allow-same-origin: this exact iframe must have opaque origin.
 		// Origin:null alone never authenticates the caller; source is checked before entry.
 		if (event.origin !== 'null' || event.ports?.length !== 1 || this.disposed || this.ports.size >= 32) return;
@@ -194,11 +199,11 @@ export class PluginIframeWindowComponent implements OnDestroy {
 		const plugin = this.plugin();
 
 		// Only the fetched document receives this proof. A redirected/navigated document cannot refresh.
-		if (
+		if (request.activationId && (
 			!this.documentProof ||
 			this.documentProof.url !== this.url() ||
 			request.documentNonce !== this.documentProof.nonce
-		) {
+		)) {
 			port.close();
 
 			try {
@@ -229,19 +234,53 @@ export class PluginIframeWindowComponent implements OnDestroy {
 		const envelope = { schemaVersion: 2, requestId: request.requestId, nonce: request.nonce };
 
 		try {
+			const participant = this.meeting.localParticipant();
+
+			if (!room || !participant || !token) throw new Error();
+
+			const claims = decodeToken(token);
+			const sessionId = room.localParticipant.identity;
+			const roomName = JSON.parse(room.metadata ?? '{}')?.roomOptions?.roomName;
+			const callId = await room.getSid();
+
+			if (!current()) return;
+
 			if (
-				!room ||
-				!token ||
-				!plugin.pluginId ||
-				plugin.activationId !== request.activationId ||
-				plugin.id !== 'plugin:' + request.activationId ||
-				!plugin.callId
+				!sessionId ||
+				claims.sub !== sessionId ||
+				participant.identity !== sessionId ||
+				this.meeting.localParticipant()?.identity !== sessionId ||
+				claims.metadata.roomId !== room.name ||
+				!callId ||
+				typeof roomName !== 'string' ||
+				!roomName ||
+				!participant.name
 			)
 				throw new Error();
 
-			const callId = await room.getSid();
+			const basic = {
+				call: { id: callId, name: roomName },
+				user: {
+					id: claims.metadata.userId || claims.metadata.memberId || sessionId,
+					displayName: participant.name,
+					isGuest: !claims.metadata.userId
+				},
+				session: { id: sessionId }
+			};
+			const result = { ...envelope, type: 'PluginGetLaunchParamsResult' };
 
-			if (!current() || callId !== plugin.callId) throw new Error();
+			if (!request.activationId) {
+				port.postMessage({ ...result, data: basic });
+				return;
+			}
+
+			if (
+				!plugin.pluginId ||
+				plugin.activationId !== request.activationId ||
+				plugin.id !== 'plugin:' + request.activationId ||
+				callId !== plugin.callId
+			)
+				throw new Error();
 
 			const data = parseSecureLaunchContext(
 				await firstValueFrom(
@@ -268,12 +307,13 @@ export class PluginIframeWindowComponent implements OnDestroy {
 				data.pluginId !== plugin.pluginId ||
 				data.roomId !== room.name ||
 				data.runtimeCallId !== callId ||
+				data.session.id !== sessionId ||
 				data.session.id !== this.meeting.localParticipant()?.identity ||
 				Date.parse(data.expiresAt) <= Date.now()
 			)
 				return;
 
-			port.postMessage({ ...envelope, type: 'PluginGetLaunchContextResult', data });
+			port.postMessage({ ...result, data: { ...basic, ...data } });
 		} catch (error) {
 			if (current()) {
 				const code =
@@ -284,82 +324,12 @@ export class PluginIframeWindowComponent implements OnDestroy {
 								? 'CONTEXT_NOT_READY'
 								: 'HOST_UNAVAILABLE'
 						: 'CONTEXT_NOT_READY';
-				port.postMessage({ ...envelope, type: 'PluginGetLaunchContextError', error: { code } });
+				port.postMessage({ ...envelope, type: 'PluginGetLaunchParamsError', error: { code } });
 			}
 		} finally {
 			clearTimeout(timer);
 			this.ports.delete(port);
 			port.close();
-		}
-	}
-
-	@HostListener('window:message', ['$event'])
-	async onMessage(event: MessageEvent): Promise<void> {
-		const frame = this.frame()?.nativeElement.contentWindow;
-
-		if (!frame || event.source !== frame) return;
-
-		if (event.data?.type === 'PluginGetLaunchContext') return this.secureLaunch(event, frame);
-
-		if (event.data?.type !== 'PluginGetLaunchParams') return;
-
-		const requestId: unknown = event.data.requestId;
-
-		if (typeof requestId !== 'string' || !requestId || requestId.length > 256) return;
-
-		const room = this.meeting.lkRoom();
-		const participant = this.meeting.localParticipant();
-		const token = this.member.roomMemberToken();
-		const pluginId = this.plugin().id;
-
-		try {
-			if (!room || !participant || !token) throw new Error();
-
-			const claims = decodeToken(token);
-			const sessionId = room.localParticipant.identity;
-			const roomName = JSON.parse(room.metadata ?? '{}')?.roomOptions?.roomName;
-			const callId = await room.getSid();
-
-			if (
-				this.meeting.lkRoom() !== room ||
-				this.frame()?.nativeElement.contentWindow !== frame ||
-				this.plugin().id !== pluginId ||
-				!sessionId ||
-				claims.sub !== sessionId ||
-				participant.identity !== sessionId ||
-				this.meeting.localParticipant()?.identity !== sessionId ||
-				claims.metadata.roomId !== room.name ||
-				!callId ||
-				typeof roomName !== 'string' ||
-				!roomName ||
-				!participant.name
-			)
-				throw new Error();
-
-			const userId = claims.metadata.userId || claims.metadata.memberId || sessionId;
-			frame.postMessage(
-				{
-					type: 'PluginGetLaunchParamsResult',
-					requestId,
-					data: {
-						call: { id: callId, name: roomName },
-						user: { id: userId, displayName: participant.name, isGuest: !claims.metadata.userId },
-						session: { id: sessionId }
-					}
-				},
-				'*'
-			);
-		} catch {
-			if (this.frame()?.nativeElement.contentWindow === frame && this.plugin().id === pluginId) {
-				frame.postMessage(
-					{
-						type: 'PluginGetLaunchParamsError',
-						requestId,
-						error: { code: 'LAUNCH_CONTEXT_NOT_READY', message: 'Контекст звонка недоступен' }
-					},
-					'*'
-				);
-			}
 		}
 	}
 }
