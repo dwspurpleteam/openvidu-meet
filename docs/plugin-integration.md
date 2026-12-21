@@ -20,15 +20,17 @@ Registry/Manager определяют pluginId, выбранные version/regis
   "plugins": [{
     "pluginId": "example",
     "serviceKeyFile": "/run/plugin-secrets/example-key",
-    "allowedSources": ["docker:quiz-meet-tls"],
+    "allowedSources": ["docker:example"],
     "scopes": ["grant.verify", "call.roster.read", "call.lifecycle.read"]
   }]
 }
 ```
 
+В deployer добавьте запись в `app.integration.plugins` в настройках Meet. Укажите ключ в поле `serviceKey` в формате GitSail `ENC[...]`. GitSail расшифрует его при создании JSON. Если ключ хранится в отдельном файле, укажите только `serviceKeyFile`, как в примере выше
+
 Для каждого плагина создайте свой ключ из 32 случайных байтов в base64url без заполнения. Meet отклоняет повторяющиеся ключи и ключ администратора. Выдавайте только нужные права
 
-В `allowedSources` укажите IP адреса или имя сервиса в сети Docker, например `docker:quiz-meet-tls`. Meet сверяет адрес TCP соединения с адресами сервиса при каждом запросе. Заголовки прокси на проверку не влияют. Если DNS недоступен, Meet отклоняет запрос
+В `allowedSources` укажите IP адреса или имя сервиса в сети Docker, например `docker:example`. Meet сверяет адрес TCP соединения с адресами сервиса при каждом запросе. Заголовки прокси на проверку не влияют. Если DNS недоступен, Meet отклоняет запрос
 
 Meet получает адрес из сохранённого для активации frontend.url-web выбранной версии Registry. Например, для https://meet.example.org/apps/example/ адрес API равен https://meet.example.org/apps/example/api/v1. Путь api/v1 разрешается относительно каталога страницы средствами URL. Для каталога в манифесте нужен завершающий слеш. В ответе apiBaseUrl не содержит завершающего слеша. При проверке токена Meet сверяет адрес повторно. Для выдачи необходимы ACTIVE и право grant.verify. Удалите старые поля launchEnabled и apiBaseUrl из конфигурации перед обновлением. Сервисные ключи, scopes и ограничения источника остаются политикой доступа Meet. Секрет активации Manager разрешает операции StreamAPI и не даёт прав на API Meet.
 

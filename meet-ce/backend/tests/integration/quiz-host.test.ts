@@ -44,7 +44,6 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 	const secretDirectory = mkdtempSync(join(tmpdir(), 'quiz-host-'));
 	const keyFile = join(secretDirectory, 'key');
 	const otherCredential = randomBytes(32).toString('base64url');
-	const otherKeyFile = join(secretDirectory, 'other-key');
 	const configFile = join(secretDirectory, 'config');
 	const integration = {
 		pluginId: 'quiz',
@@ -159,7 +158,6 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 		const url = `http://127.0.0.1:${(fixture.address() as AddressInfo).port}`;
 		MEET_ENV.LIVEKIT_URL_PRIVATE = MEET_ENV.PLUGIN_MANAGER_URL = url;
 		writeFileSync(keyFile, credential);
-		writeFileSync(otherKeyFile, otherCredential);
 		writeFileSync(
 			configFile,
 			JSON.stringify({
@@ -169,7 +167,8 @@ describe('Quiz HTTP + real persistence + host contracts', () => {
 					{
 						...integration,
 						pluginId: 'probe',
-						serviceKeyFile: otherKeyFile
+						serviceKeyFile: undefined,
+						serviceKey: otherCredential
 					}
 				]
 			})

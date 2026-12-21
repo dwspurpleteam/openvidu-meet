@@ -26,13 +26,14 @@ async function matchesSource(sources: string[], address: string): Promise<boolea
 const integration = z
 	.object({
 		pluginId: z.string().min(1).max(256),
-		serviceKeyFile: z.string().min(1),
+		serviceKey: z.string().min(1).optional(),
+		serviceKeyFile: z.string().min(1).optional(),
 		allowedSources: z.array(z.string().refine((source) => !!isIP(source) || serviceName.test(source))).min(1),
 		scopes: z.array(z.enum(['grant.verify', 'call.roster.read', 'call.lifecycle.read']))
 	})
 	.strict();
 const config = z.object({ schemaVersion: z.literal(1), plugins: z.array(integration).max(128) }).strict();
-export type PluginIntegration = z.infer<typeof integration>;
+export type PluginIntegration = Omit<z.infer<typeof integration>, 'serviceKey' | 'serviceKeyFile'>;
 const unavailable = () => new OpenViduMeetError('Service Unavailable', 'Plugin integration unavailable', 503);
 
 @injectable()
@@ -44,12 +45,14 @@ export class PluginServiceAuthService {
 		try {
 			const parsed = config.parse(JSON.parse(readFileSync(MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE, 'utf8')));
 
-			for (const value of parsed.plugins) {
-				const key = readFileSync(value.serviceKeyFile, 'utf8').trim();
+			for (const { serviceKey, serviceKeyFile, ...value } of parsed.plugins) {
+				if (Boolean(serviceKey) === Boolean(serviceKeyFile)) throw unavailable();
+
+				const key = serviceKeyFile ? readFileSync(serviceKeyFile, 'utf8').trim() : serviceKey;
+				if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw unavailable();
 				const digest = this.hash(key);
 
 				if (
-					!/^[A-Za-z0-9_-]{43}$/.test(key) ||
 					key === MEET_ENV.INITIAL_API_KEY ||
 					this.entries.some(
 						(entry) => entry.value.pluginId === value.pluginId || timingSafeEqual(entry.digest, digest)

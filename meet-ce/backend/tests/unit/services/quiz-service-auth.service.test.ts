@@ -43,6 +43,9 @@ describe('per-plugin service credential', () => {
 		await expect(new PluginServiceAuthService().validate('Bearer ' + key, '127.0.0.1')).rejects.toThrow();
 		for (const patch of [
 			{ serviceKeyFile: join(directory, 'missing') },
+			{ serviceKeyFile: undefined },
+			{ serviceKey: key },
+			{ serviceKeyFile: undefined, serviceKey: 'invalid' },
 			{ allowedSources: [] },
 			{ allowedSources: ['docker:example.org'] },
 			{ allowedSources: ['0.0.0.0/0'] },
@@ -53,6 +56,15 @@ describe('per-plugin service credential', () => {
 			configure(patch);
 			expect(() => new PluginServiceAuthService()).toThrow('unavailable');
 		}
+	});
+
+	it('reads an inline key without exposing it in the plugin identity', async () => {
+		configure({ serviceKeyFile: undefined, serviceKey: key });
+		const auth = new PluginServiceAuthService();
+		const plugin = await auth.validate('Bearer ' + key, '127.0.0.1');
+
+		expect(plugin).toEqual({ pluginId: 'probe', allowedSources: ['127.0.0.1'], scopes: ['grant.verify'] });
+		expect(auth.get('probe')).toEqual(plugin);
 	});
 
 	it('checks the service address and still requires its own key', async () => {
