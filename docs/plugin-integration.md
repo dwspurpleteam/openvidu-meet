@@ -76,7 +76,7 @@ Host загружает **точный зарегистрированный HTML
 
 Запрос/ответ v2 коррелируются по независимым random requestId/nonce, version и activation. Свежий MessageChannel на запрос, exact parent HTTPS targetOrigin; credentials не отправляются wildcard reply. Guards по activation/call/session/token/generation и cleanup отменяют stale async operations при navigation/закрытии/смене контекста. SDK ограничивает 32 pending requests и default timeout 5 с. Refresh выдаёт свежий grant при неизменных plugin/activation/room/call/session/subject/destination; role/permissions могут меняться.
 
-Оба режима используют [getLaunchParams v2](https://github.com/dwspurpleteam/specs/blob/feature/42/secure-launch-spec/specs/plugin-frontend-sdk/launch-v2.md). Базовый запрос без activationId получает через порт только call, user и session, без загрузки srcdoc и обращения к backend. Расширенный запрос добавляет к ним поля SecureLaunchContext. Обновляйте Meet, Attendance и Quiz вместе. Старые ответы через window удалены.
+Оба режима используют [getLaunchParams v2](https://github.com/dwspurpleteam/specs/blob/feature/42/secure-launch-spec/specs/plugin-frontend-sdk/spec.md). Базовый запрос без activationId получает через порт только call, user и session, без загрузки srcdoc и обращения к backend. Расширенный запрос добавляет к ним поля SecureLaunchContext. Обновляйте Meet, Attendance и Quiz вместе. Старые ответы через window удалены.
 
 ## Тестирование
 
