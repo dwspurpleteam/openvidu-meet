@@ -16,6 +16,7 @@ async function matchesSource(sources: string[], address: string): Promise<boolea
 		if (!serviceName.test(source)) continue;
 
 		const peers = await lookup(source.slice('docker:'.length), { all: true });
+
 		if (peers.some((peer) => peer.address === address)) return true;
 	}
 
