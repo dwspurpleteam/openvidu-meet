@@ -2,7 +2,6 @@ name: Frontend E2E Tests
 
 on:
   push:
-    branches: [main]
     paths: &frontend-e2e-test-paths
       - 'meet-ce/frontend/**'
       - '!meet-ce/frontend/webcomponent/**'
@@ -20,8 +19,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read

@@ -55,6 +55,9 @@ import { RoomScheduledTasksService } from '../services/room-scheduled-tasks.serv
 import { RoomService } from '../services/room.service.js';
 import { WebhookDispatcherService } from '../services/webhook-dispatcher.service.js';
 import { WebhookRegistryService } from '../services/webhook-registry.service.js';
+import { PluginServiceAuthService } from '../services/plugin-service-auth.service.js';
+import { PluginRosterVersionService } from '../services/plugin-roster-version.service.js';
+import { PluginContextService } from '../services/plugin-context.service.js';
 
 /*
  * Dependency injection is fully explicit: every service declares its collaborators with
@@ -68,6 +71,7 @@ import { WebhookRegistryService } from '../services/webhook-registry.service.js'
  * occasionally needs RoomService) are broken at the point of use with a lazy `container.get(...)`
  * lookup rather than a constructor dependency — see RecordingService#getRoomService.
  */
+
 
 export const container: Container = new Container();
 
@@ -157,6 +161,10 @@ const domainModule = new ContainerModule(({ bind }) => {
 	bind(RoomService).toSelf().inSingletonScope();
 	bind(MeetingService).toSelf().inSingletonScope();
 	bind(PluginActivationService).toSelf().inSingletonScope();
+	bind(PluginContextService).toSelf().inSingletonScope();
+	bind(PluginRosterVersionService).toSelf().inSingletonScope();
+	bind(PluginServiceAuthService).toSelf().inSingletonScope();
+
 	bind(ParticipantNameService).toSelf().inSingletonScope();
 	bind(ParticipantTokenRevocationService).toSelf().inSingletonScope();
 	bind(MeetingPresenceService).toSelf().inSingletonScope();

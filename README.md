@@ -85,3 +85,7 @@ Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for detai
 - [OpenVidu Website](https://openvidu.io/)
 - [OpenVidu Meet documentation](https://openvidu.io/latest/meet/)
 - [Community forum](https://openvidu.discourse.group/)
+
+## Защищённая интеграция плагинов
+
+[Универсальная интеграция](docs/plugin-integration.md): secure context v2, grants, service scopes, roster/lifecycle, iframe security, запуск тестов и подтверждённые результаты. Выбор версии и активация описаны в [каталоге плагинов](docs/plugin-ui-integration.md).

@@ -2,7 +2,12 @@ name: delivery
 
 on:
   push:
-    branches: [vareonix/main, dev]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Request deployment after publishing the image
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,5 +17,5 @@ jobs:
   image:
     uses: dwspurpleteam/.github/.github/workflows/image.yml@main
     with:
-      service: meet
+      service: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && 'meet' || '' }}
     secrets: inherit

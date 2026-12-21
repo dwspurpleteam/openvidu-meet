@@ -28,6 +28,7 @@ allowBuilds:
   unrs-resolver: true
 
 overrides:
+  '@dwspurpleteam/plugin-frontend-sdk': file:./meet-ce/frontend/vendor/plugin-frontend-sdk-0.2.0.tgz
   livekit-client: github:OpenVidu/client-sdk-js#v2.22.3-openvidu.1
 
 strictPeerDependencies: false

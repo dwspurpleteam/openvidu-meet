@@ -28,3 +28,5 @@ MeetingPluginsPanelComponent
 | `services/plugin-events.service.ts`     | Приём серверных `plugin.event.v1`                                |
 
 `PluginEventsService` принимает серверные пакеты без `participant` и проверяет JSON, размер до 15 КиБ, `callId = Room.sid` и поля `activationId`, `name`, `data`. Подписка очищается при смене комнаты. Статус активации сейчас приходит из внутреннего HTTP API Meet. Привязка результатов к iframe зависит от протокола обмена сообщениями между Meet и плагином. [Плавающие окна и iframe](floating-windows-and-plugin-integration.md).
+
+Защищённый context v2, transport и server authorization: [универсальная интеграция](plugin-integration.md).
