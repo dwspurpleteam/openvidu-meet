@@ -49,7 +49,9 @@ export class PluginServiceAuthService {
 				if (Boolean(serviceKey) === Boolean(serviceKeyFile)) throw unavailable();
 
 				const key = serviceKeyFile ? readFileSync(serviceKeyFile, 'utf8').trim() : serviceKey;
+
 				if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw unavailable();
+
 				const digest = this.hash(key);
 
 				if (
