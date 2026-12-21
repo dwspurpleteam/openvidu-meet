@@ -64,9 +64,9 @@ pluginLaunchRouter.post(
 );
 
 export const pluginServiceRouter = Router();
-pluginServiceRouter.use(noStore, (req, res, next) => {
+pluginServiceRouter.use(noStore, async (req, res, next) => {
 	try {
-		res.locals.pluginService = container
+		res.locals.pluginService = await container
 			.get(PluginServiceAuthService)
 			.validate(req.headers.authorization, req.socket.remoteAddress);
 		next();

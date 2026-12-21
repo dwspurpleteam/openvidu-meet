@@ -1,4 +1,5 @@
 ﻿import { createHash, timingSafeEqual } from 'crypto';
+import { lookup } from 'node:dns/promises';
 import { readFileSync } from 'fs';
 import { isIP } from 'net';
 import { injectable } from 'inversify';
@@ -6,11 +7,26 @@ import { z } from 'zod';
 import { MEET_ENV } from '../environment.js';
 import { OpenViduMeetError } from '../models/error.model.js';
 
+const serviceName = /^docker:[a-z][a-z0-9-]{0,62}$/;
+
+async function matchesSource(sources: string[], address: string): Promise<boolean> {
+	if (sources.includes(address)) return true;
+
+	for (const source of sources) {
+		if (!serviceName.test(source)) continue;
+
+		const peers = await lookup(source.slice('docker:'.length), { all: true });
+		if (peers.some((peer) => peer.address === address)) return true;
+	}
+
+	return false;
+}
+
 const integration = z
 	.object({
 		pluginId: z.string().min(1).max(256),
 		serviceKeyFile: z.string().min(1),
-		allowedSources: z.array(z.string().refine((ip) => !!isIP(ip))).min(1),
+		allowedSources: z.array(z.string().refine((source) => !!isIP(source) || serviceName.test(source))).min(1),
 		scopes: z.array(z.enum(['grant.verify', 'call.roster.read', 'call.lifecycle.read']))
 	})
 	.strict();
@@ -55,7 +71,7 @@ export class PluginServiceAuthService {
 		return entry.value;
 	}
 
-	validate(header: unknown, remoteAddress?: string): PluginIntegration {
+	async validate(header: unknown, remoteAddress?: string): Promise<PluginIntegration> {
 		if (typeof header !== 'string' || !/^Bearer [A-Za-z0-9_-]{43}$/.test(header)) {
 			throw new OpenViduMeetError('Unauthorized', 'Invalid service credential', 401);
 		}
@@ -67,7 +83,7 @@ export class PluginServiceAuthService {
 
 		const source = remoteAddress?.replace(/^::ffff:/, '');
 
-		if (!source || !entry.value.allowedSources.includes(source)) {
+		if (!source || !(await matchesSource(entry.value.allowedSources, source))) {
 			throw new OpenViduMeetError('Forbidden', 'Service source denied', 403);
 		}
 

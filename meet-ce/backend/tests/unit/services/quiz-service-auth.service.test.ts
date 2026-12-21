@@ -38,12 +38,13 @@ afterAll(() => {
 	rmSync(directory, { recursive: true });
 });
 describe('per-plugin service credential', () => {
-	it('fails closed without configuration and with invalid config, key or destination', () => {
+	it('fails closed without configuration and with invalid config, key or destination', async () => {
 		MEET_ENV.PLUGIN_INTEGRATION_CONFIG_FILE = '';
-		expect(() => new PluginServiceAuthService().validate('Bearer ' + key, '127.0.0.1')).toThrow();
+		await expect(new PluginServiceAuthService().validate('Bearer ' + key, '127.0.0.1')).rejects.toThrow();
 		for (const patch of [
 			{ serviceKeyFile: join(directory, 'missing') },
 			{ allowedSources: [] },
+			{ allowedSources: ['docker:example.org'] },
 			{ allowedSources: ['0.0.0.0/0'] },
 			{ apiBaseUrl: 'https://plugins.example/api' },
 			{ launchEnabled: true },
@@ -53,15 +54,25 @@ describe('per-plugin service credential', () => {
 			expect(() => new PluginServiceAuthService()).toThrow('unavailable');
 		}
 	});
-	it('authenticates its identity and rejects bad keys, sources and admin reuse', () => {
+
+	it('checks the service address and still requires its own key', async () => {
+		configure({ allowedSources: ['docker:localhost'] });
+		const auth = new PluginServiceAuthService();
+
+		await expect(auth.validate('Bearer ' + key, '127.0.0.1')).resolves.toMatchObject({ pluginId: 'probe' });
+		await expect(auth.validate('Bearer ' + key, '192.0.2.1')).rejects.toThrow('source denied');
+		await expect(auth.validate(undefined, '127.0.0.1')).rejects.toThrow('Invalid service credential');
+	});
+
+	it('authenticates its identity and rejects bad keys, sources and admin reuse', async () => {
 		configure();
 		const auth = new PluginServiceAuthService();
-		expect(auth.validate('Bearer ' + key, '::ffff:127.0.0.1').pluginId).toBe('probe');
+		expect((await auth.validate('Bearer ' + key, '::ffff:127.0.0.1')).pluginId).toBe('probe');
 		for (const input of [undefined, [key], key, 'Bearer ' + key + 'x', 'Bearer ' + key.slice(1)]) {
-			expect(() => auth.validate(input, '127.0.0.1')).toThrow('Invalid service credential');
+			await expect(auth.validate(input, '127.0.0.1')).rejects.toThrow('Invalid service credential');
 		}
 		for (const source of [undefined, '172.30.43.3', '127.0.0.1,172.30.43.2']) {
-			expect(() => auth.validate('Bearer ' + key, source)).toThrow('source denied');
+			await expect(auth.validate('Bearer ' + key, source)).rejects.toThrow('source denied');
 		}
 		MEET_ENV.INITIAL_API_KEY = key;
 		expect(() => new PluginServiceAuthService()).toThrow('unavailable');
